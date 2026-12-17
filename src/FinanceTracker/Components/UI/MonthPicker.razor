@@ -1,0 +1,25 @@
+@* ‹ December 2026 › month switcher used by Dashboard and Budgets.
+   Usage: <MonthPicker Month="month" Year="year" OnChange="SetMonthAsync" />
+   OnChange receives (month, year). *@
+<div class="month-nav" role="group" aria-label="Choose month">
+    <button type="button" class="btn btn-ghost btn-icon" aria-label="Previous month" @onclick="() => Shift(-1)">
+        <Icon Name="chevron-left" Size="18" />
+    </button>
+    <span class="month-nav__label" aria-live="polite">@Fmt.MonthYear(Month, Year)</span>
+    <button type="button" class="btn btn-ghost btn-icon" aria-label="Next month" @onclick="() => Shift(1)">
+        <Icon Name="chevron-right" Size="18" />
+    </button>
+</div>
+
+@code {
+    [Parameter] public int Month { get; set; } = DateTime.Today.Month;
+    [Parameter] public int Year { get; set; } = DateTime.Today.Year;
+    [Parameter] public EventCallback<(int Month, int Year)> OnChange { get; set; }
+
+    private Task Shift(int delta)
+    {
+        var d = new DateTime(Year, Month, 1).AddMonths(delta);
+        if (d.Year < 2020) return Task.CompletedTask; // budgets start at 2020 (CK_Budgets_BudgetYear)
+        return OnChange.InvokeAsync((d.Month, d.Year));
+    }
+}

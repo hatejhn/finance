@@ -1,0 +1,22 @@
+# Keep the build context small and free of local secrets.
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+**/.DS_Store
+**/node_modules/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+backups/
+docs/
+database/
+scripts/
+Dockerfile
+.dockerignore
+docker-compose.yml
+Makefile
+README.md

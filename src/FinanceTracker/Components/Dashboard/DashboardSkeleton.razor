@@ -1,0 +1,23 @@
+@* Placeholder shown while the dashboard loads. *@
+<div aria-busy="true" aria-label="Loading dashboard">
+    <div class="grid grid-4">
+        @for (var i = 0; i < 4; i++)
+        {
+            <div class="stat-card"><span class="skeleton"></span><span class="skeleton"></span></div>
+        }
+    </div>
+    <div class="section grid grid-main-side" aria-hidden="true">
+        <div class="card">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="budget-row"><span class="skeleton"></span></div>
+            }
+        </div>
+        <div class="card">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="budget-row"><span class="skeleton"></span></div>
+            }
+        </div>
+    </div>
+</div>

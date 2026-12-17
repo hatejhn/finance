@@ -1,0 +1,49 @@
+@* Right-side panel for add/edit forms. Usage:
+   <Sheet Open="showForm" Title="Add account" OnClose="() => showForm = false">
+       <Body>...form fields...</Body>
+       <Footer><button class="btn btn-primary" type="submit" form="account-form">Save</button></Footer>
+   </Sheet>
+   Escape key or a click on the dimmed background closes it. *@
+@if (Open)
+{
+    <div class="overlay" @onclick="Close"></div>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="@_titleId" @onkeydown="OnKeyDown">
+        <header class="sheet__head">
+            <h2 class="sheet__title" id="@_titleId">@Title</h2>
+            <button type="button" class="btn btn-ghost btn-icon" aria-label="Close" @onclick="Close" @ref="_closeButton">
+                <Icon Name="x" Size="18" />
+            </button>
+        </header>
+        <div class="sheet__body">@Body</div>
+        @if (Footer is not null)
+        {
+            <footer class="sheet__foot">@Footer</footer>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? Body { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string _titleId = "sheet-" + Guid.NewGuid().ToString("N")[..8];
+    private ElementReference _closeButton;
+    private bool _wasOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Move focus into the panel when it opens (keyboard and screen reader users)
+        if (Open && !_wasOpen)
+        {
+            try { await _closeButton.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+        _wasOpen = Open;
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+}

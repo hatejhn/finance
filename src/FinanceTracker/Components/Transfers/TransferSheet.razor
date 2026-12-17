@@ -1,0 +1,321 @@
+@using System.Globalization
+@inject IAccountRepository Accounts
+@inject ITransferRepository Transfers
+@inject CurrentAdmin CurrentAdmin
+@inject ToastService Toasts
+
+@* Side panel to move money between two of the Admin's active accounts.
+   SQL Server (sp_TransferFunds) makes the final balance and ownership checks. *@
+
+<Sheet Open="Open" Title="New transfer" OnClose="Close">
+    <Body>
+        @if (accounts is null)
+        {
+            <div class="form" aria-busy="true">
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+            </div>
+        }
+        else if (accounts.Count < 2)
+        {
+            <EmptyState Title="You need two accounts to transfer"
+                        Message="Add another account, then come back to move money between them."
+                        IconName="wallet">
+                <a class="btn btn-secondary" href="/accounts">Go to accounts</a>
+            </EmptyState>
+        }
+        else
+        {
+            <EditForm id="@FormId" Model="model" OnSubmit="SaveAsync" class="form">
+                @if (error is not null)
+                {
+                    <div class="alert alert--error" role="alert">
+                        <Icon Name="alert" Size="18" />
+                        <span>@error</span>
+                    </div>
+                }
+
+                <div class="field">
+                    <label class="field__label" for="transfer-from">From account</label>
+                    <select id="transfer-from" class="select @(errors.ContainsKey("from") ? "invalid" : null)"
+                            value="@(model.FromAccountId?.ToString() ?? "")" @onchange="OnFromChanged"
+                            aria-describedby="@(errors.ContainsKey("from") ? "transfer-from-error" : null)">
+                        <option value="">Choose an account</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.AccountId">@a.AccountName · @Fmt.Money(a.Balance)</option>
+                        }
+                    </select>
+                    @if (errors.TryGetValue("from", out var fromError))
+                    {
+                        <span class="field__error" id="transfer-from-error">@fromError</span>
+                    }
+                </div>
+
+                <div>
+                    <button type="button" class="btn btn-ghost btn-icon" aria-label="Swap accounts"
+                            title="Swap accounts" @onclick="Swap"
+                            disabled="@(model.FromAccountId is null && model.ToAccountId is null)">
+                        <Icon Name="swap" Size="18" />
+                    </button>
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="transfer-to">To account</label>
+                    <select id="transfer-to" class="select @(errors.ContainsKey("to") ? "invalid" : null)"
+                            value="@(model.ToAccountId?.ToString() ?? "")" @onchange="OnToChanged"
+                            aria-describedby="@(errors.ContainsKey("to") ? "transfer-to-error" : null)">
+                        <option value="">Choose an account</option>
+                        @foreach (var a in accounts.Where(a => a.AccountId != model.FromAccountId))
+                        {
+                            <option value="@a.AccountId">@a.AccountName · @Fmt.Money(a.Balance)</option>
+                        }
+                    </select>
+                    @if (errors.TryGetValue("to", out var toError))
+                    {
+                        <span class="field__error" id="transfer-to-error">@toError</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="transfer-amount">Amount</label>
+                    <div class="input-affix">
+                        <span class="input-affix__prefix" aria-hidden="true">@Fmt.CurrencySymbol</span>
+                        <input id="transfer-amount" type="text" inputmode="decimal" autocomplete="off"
+                               class="input input-amount-lg @(errors.ContainsKey("amount") ? "invalid" : null)"
+                               placeholder="0.00" @bind="model.AmountText" @bind:event="oninput"
+                               aria-describedby="transfer-amount-hint @(errors.ContainsKey("amount") ? "transfer-amount-error" : "")" />
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-ghost btn-sm" @onclick="UseFullBalance"
+                                disabled="@(From is null || From.Balance <= 0)">
+                            Use full balance
+                        </button>
+                    </div>
+                    @if (errors.TryGetValue("amount", out var amountError))
+                    {
+                        <span class="field__error" id="transfer-amount-error">@amountError</span>
+                    }
+                    else if (OverBalance)
+                    {
+                        <span class="field__error" id="transfer-amount-hint">
+                            This is more than the @From!.AccountName balance of @Fmt.Money(From.Balance).
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="field__hint" id="transfer-amount-hint">Up to 2 decimal places.</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="transfer-date">Date</label>
+                    <input id="transfer-date" type="date" class="input @(errors.ContainsKey("date") ? "invalid" : null)"
+                           max="@DateTime.Today.ToString("yyyy-MM-dd")" @bind="model.TransferDate" />
+                    @if (errors.TryGetValue("date", out var dateError))
+                    {
+                        <span class="field__error">@dateError</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="transfer-note">Note (optional)</label>
+                    <textarea id="transfer-note" class="textarea @(errors.ContainsKey("note") ? "invalid" : null)"
+                              maxlength="@NoteMax" rows="2" @bind="model.Notes"></textarea>
+                    @if (errors.TryGetValue("note", out var noteError))
+                    {
+                        <span class="field__error">@noteError</span>
+                    }
+                    else
+                    {
+                        <span class="field__hint">@(model.Notes?.Length ?? 0) / @NoteMax</span>
+                    }
+                </div>
+
+                @if (From is not null && To is not null && ParsedAmount is > 0 and var amt)
+                {
+                    <div class="card card--muted" aria-live="polite">
+                        <p class="card__title">After this transfer</p>
+                        <p class="tnum">@From.AccountName @Fmt.Money(From.Balance) <Icon Name="chevron-right" Size="14" Class="muted" /><span class="sr-only">becomes</span> <span class="strong @(From.Balance - amt < 0 ? "text-neg" : null)">@Fmt.Money(From.Balance - amt)</span></p>
+                        <p class="tnum">@To.AccountName @Fmt.Money(To.Balance) <Icon Name="chevron-right" Size="14" Class="muted" /><span class="sr-only">becomes</span> <span class="strong">@Fmt.Money(To.Balance + amt)</span></p>
+                    </div>
+                }
+
+                @if (OverBalance)
+                {
+                    <div class="alert alert--warn">
+                        <Icon Name="alert" Size="18" />
+                        <span>@From!.AccountName does not have enough money for this transfer.</span>
+                    </div>
+                }
+
+                <p class="field__hint">Transfers move money between your own accounts. They are not counted as income or spending.</p>
+            </EditForm>
+        }
+    </Body>
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="Close" disabled="@saving">Cancel</button>
+        @if (accounts is { Count: >= 2 })
+        {
+            <button type="submit" form="@FormId" class="btn btn-primary" disabled="@saving">
+                @if (saving)
+                {
+                    <span class="spinner"></span>
+                }
+                Save transfer
+            </button>
+        }
+    </Footer>
+</Sheet>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public int? InitialFromAccountId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private const int NoteMax = 250;
+    private readonly string FormId = "transfer-form-" + Guid.NewGuid().ToString("N")[..8];
+
+    private IReadOnlyList<AccountSummary>? accounts;
+    private TransferForm model = new();
+    private Dictionary<string, string> errors = [];
+    private string? error;
+    private bool saving;
+    private bool wasOpen;
+
+    private AccountSummary? From => accounts?.FirstOrDefault(a => a.AccountId == model.FromAccountId);
+    private AccountSummary? To => accounts?.FirstOrDefault(a => a.AccountId == model.ToAccountId);
+    private decimal? ParsedAmount => TryParseAmount(model.AmountText, out var v) ? v : null;
+    private bool OverBalance => From is not null && ParsedAmount is > 0 and var amt && amt > From.Balance;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Reload accounts every time the sheet opens so balances are current.
+        if (Open && !wasOpen)
+        {
+            wasOpen = true;
+            await LoadAsync();
+        }
+        else if (!Open)
+        {
+            wasOpen = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        accounts = null;
+        error = null;
+        errors = [];
+        model = new();
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            accounts = await Accounts.GetActiveAsync(adminId);
+            if (InitialFromAccountId is { } id && accounts.Any(a => a.AccountId == id))
+                model.FromAccountId = id;
+        }
+        catch (BusinessRuleException ex)
+        {
+            accounts = [];
+            error = ex.Message;
+        }
+    }
+
+    private void OnFromChanged(ChangeEventArgs e)
+    {
+        model.FromAccountId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        if (model.ToAccountId == model.FromAccountId) model.ToAccountId = null;
+        errors.Remove("from");
+    }
+
+    private void OnToChanged(ChangeEventArgs e)
+    {
+        model.ToAccountId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        errors.Remove("to");
+    }
+
+    private void Swap() => (model.FromAccountId, model.ToAccountId) = (model.ToAccountId, model.FromAccountId);
+
+    private void UseFullBalance()
+    {
+        if (From is null) return;
+        model.AmountText = From.Balance.ToString("0.00", CultureInfo.InvariantCulture);
+        errors.Remove("amount");
+    }
+
+    private static bool TryParseAmount(string? text, out decimal value)
+    {
+        var cleaned = (text ?? "").Replace(",", "").Replace(Fmt.CurrencySymbol, "").Trim();
+        return decimal.TryParse(cleaned, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
+    }
+
+    private bool Validate(out decimal amount)
+    {
+        errors = [];
+        amount = 0;
+
+        if (From is null) errors["from"] = "Choose the account to move money from.";
+        if (To is null) errors["to"] = "Choose the account to move money to.";
+        else if (model.ToAccountId == model.FromAccountId) errors["to"] = "Choose two different accounts.";
+
+        if (string.IsNullOrWhiteSpace(model.AmountText))
+            errors["amount"] = "Enter an amount.";
+        else if (!TryParseAmount(model.AmountText, out amount))
+            errors["amount"] = "Enter a number, for example 1500.00.";
+        else if (amount <= 0)
+            errors["amount"] = "Amount must be greater than zero.";
+        else if (decimal.Round(amount, 2) != amount)
+            errors["amount"] = "Use up to 2 decimal places.";
+
+        if (model.TransferDate.Date > DateTime.Today)
+            errors["date"] = "The date cannot be in the future.";
+
+        if (model.Notes is { Length: > NoteMax })
+            errors["note"] = $"Keep the note under {NoteMax} characters.";
+
+        return errors.Count == 0;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving) return;
+        error = null;
+        if (!Validate(out var amount)) return;
+
+        saving = true;
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            var note = string.IsNullOrWhiteSpace(model.Notes) ? null : model.Notes.Trim();
+            await Transfers.TransferAsync(adminId,
+                new NewTransfer(model.FromAccountId!.Value, model.ToAccountId!.Value, amount, model.TransferDate.Date, note));
+
+            Toasts.Success("Transfer saved");
+            model = new();
+            errors = [];
+            await OnSaved.InvokeAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private Task Close() => saving ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private sealed class TransferForm
+    {
+        public int? FromAccountId { get; set; }
+        public int? ToAccountId { get; set; }
+        public string? AmountText { get; set; }
+        public DateTime TransferDate { get; set; } = DateTime.Today;
+        public string? Notes { get; set; }
+    }
+}

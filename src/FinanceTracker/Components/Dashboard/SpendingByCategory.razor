@@ -1,0 +1,56 @@
+@using System.Globalization
+@* Share of the month's expenses per category, top categories first.
+   Bars use the neutral ink fill (no status color: this is not a budget). *@
+<section class="card" aria-labelledby="spending-title">
+    <div class="card__head">
+        <h2 class="card__title" id="spending-title">Spending by category</h2>
+    </div>
+
+    @if (Rows.Count == 0)
+    {
+        <p class="small muted">No expenses recorded this month.</p>
+    }
+    else
+    {
+        <div>
+            @foreach (var r in Rows)
+            {
+                <div class="budget-row" @key="r.Category">
+                    <div class="budget-row__top">
+                        <span class="budget-row__name">@r.Category</span>
+                        <span class="budget-row__nums">@Fmt.Money(r.Amount)</span>
+                    </div>
+                    <div class="progress" style="--pct: @r.Share.ToString("0.##", CultureInfo.InvariantCulture)%"
+                         role="progressbar" aria-label="@($"{r.Category} share of expenses")"
+                         aria-valuemin="0" aria-valuemax="100" aria-valuenow="@r.Share.ToString("0.##", CultureInfo.InvariantCulture)"
+                         aria-valuetext="@($"{Fmt.Percent(r.Share)} of expenses")"><span></span></div>
+                    <span class="budget-row__nums">@Fmt.Percent(r.Share) of expenses</span>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TransactionDetail> Entries { get; set; } = [];
+    [Parameter] public int Max { get; set; } = 6;
+
+    private sealed record Row(string Category, decimal Amount, decimal Share);
+
+    private List<Row> Rows = [];
+
+    protected override void OnParametersSet()
+    {
+        var expenses = Entries.Where(t => t.TransactionType == EntryTypes.Expense).ToList();
+        var total = expenses.Sum(t => t.Amount);
+        Rows = total <= 0
+            ? []
+            : expenses
+                .GroupBy(t => t.CategoryName)
+                .Select(g => new Row(g.Key, g.Sum(t => t.Amount), Math.Round(g.Sum(t => t.Amount) / total * 100m, 1)))
+                .OrderByDescending(r => r.Amount)
+                .ThenBy(r => r.Category)
+                .Take(Max)
+                .ToList();
+    }
+}

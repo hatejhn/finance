@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+
+@* Layout for the signed-out pages (Login, Register). No sidebar. *@
+<div class="auth-shell">
+    <div class="auth-panel">
+        <div class="sidebar__brand auth-brand">
+            <span class="brand-mark" aria-hidden="true">₱</span>
+            <span class="brand-name">Finance Tracker</span>
+        </div>
+        @Body
+    </div>
+    <aside class="auth-aside" aria-hidden="true">
+        <p class="auth-aside__eyebrow">Accounts · Budgets · Transfers</p>
+        <p class="auth-aside__headline">Know where every peso goes.</p>
+        <div class="auth-aside__card">
+            <span class="stat-card__label">Total balance</span>
+            <span class="auth-aside__value tnum">₱48,240.50</span>
+            <div class="progress" style="--pct: 72%"><span></span></div>
+            <span class="muted small">Food budget · 72% used</span>
+        </div>
+    </aside>
+</div>

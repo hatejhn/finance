@@ -1,0 +1,293 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="880" viewBox="0 0 1320 880" role="img" aria-labelledby="t d">
+  <title id="t">Finance Tracker ERD</title>
+  <desc id="d">Entity-relationship diagram of the six tables in FinanceTrackerDb: Admins, Accounts, Categories, Transactions, Transfers and Budgets, with primary keys, foreign keys, unique columns and one-to-many relationships.</desc>
+  <style>
+    text { font-family: Inter, "Segoe UI", system-ui, sans-serif; fill: #1A1919; }
+    .title { font-size: 22px; font-weight: 600; }
+    .sub { font-size: 13px; fill: #5F5B57; }
+    .th { font-size: 15px; font-weight: 600; fill: #FFFFFF; }
+    .col { font-size: 13px; }
+    .key { font-size: 10.5px; font-weight: 600; }
+    .type { font-size: 12px; fill: #5F5B57; }
+    .rel { font-size: 11px; fill: #1A1919; }
+    .edge { fill: none; stroke: #1A1919; stroke-width: 1.5; }
+  </style>
+  <rect x="0" y="0" width="1320" height="880" fill="#FFFFFF"/>
+  <text class="title" x="40" y="44">Finance Tracker: entity-relationship diagram</text>
+  <text class="sub" x="40" y="66">Database FinanceTrackerDb on Microsoft SQL Server 2022. 6 tables, 9 foreign keys, no cascades.</text>
+  <g id="tbl-Transfers">
+    <rect x="40" y="90" width="300" height="254" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M40 126 V98 Q40 90 48 90 H332 Q340 90 340 98 V126 Z" fill="#1A1919"/>
+    <text class="th" x="54" y="114">Transfers</text>
+    <text class="key" x="52" y="144" style="fill:#0066FF">PK</text>
+    <text class="col" x="102" y="144" font-weight="600">Id</text>
+    <text class="type" x="328" y="144" text-anchor="end">INT IDENTITY</text>
+    <line x1="41" y1="152" x2="339" y2="152" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="52" y="170" style="fill:#0066FF">FK</text>
+    <text class="col" x="102" y="170">FromAccountId</text>
+    <text class="type" x="328" y="170" text-anchor="end">INT</text>
+    <line x1="41" y1="178" x2="339" y2="178" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="52" y="196" style="fill:#0066FF">FK</text>
+    <text class="col" x="102" y="196">ToAccountId</text>
+    <text class="type" x="328" y="196" text-anchor="end">INT</text>
+    <line x1="41" y1="204" x2="339" y2="204" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="52" y="222" style="fill:#0066FF">FK</text>
+    <text class="col" x="102" y="222">AdminId</text>
+    <text class="type" x="328" y="222" text-anchor="end">INT</text>
+    <line x1="41" y1="230" x2="339" y2="230" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="248">Amount</text>
+    <text class="type" x="328" y="248" text-anchor="end">DECIMAL(18,2)</text>
+    <line x1="41" y1="256" x2="339" y2="256" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="274">TransferDate</text>
+    <text class="type" x="328" y="274" text-anchor="end">DATE</text>
+    <line x1="41" y1="282" x2="339" y2="282" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="300">Notes</text>
+    <text class="type" x="328" y="300" text-anchor="end">NVARCHAR(250) NULL</text>
+    <line x1="41" y1="308" x2="339" y2="308" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="326">CreatedAt</text>
+    <text class="type" x="328" y="326" text-anchor="end">DATETIME</text>
+  </g>
+  <g id="tbl-Admins">
+    <rect x="510" y="90" width="300" height="176" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M510 126 V98 Q510 90 518 90 H802 Q810 90 810 98 V126 Z" fill="#1A1919"/>
+    <text class="th" x="524" y="114">Admins</text>
+    <text class="key" x="522" y="144" style="fill:#0066FF">PK</text>
+    <text class="col" x="572" y="144" font-weight="600">Id</text>
+    <text class="type" x="798" y="144" text-anchor="end">INT IDENTITY</text>
+    <line x1="511" y1="152" x2="809" y2="152" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="170">FullName</text>
+    <text class="type" x="798" y="170" text-anchor="end">NVARCHAR(100)</text>
+    <line x1="511" y1="178" x2="809" y2="178" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="522" y="196" style="fill:#1A1919">UQ</text>
+    <text class="col" x="572" y="196">Email</text>
+    <text class="type" x="798" y="196" text-anchor="end">NVARCHAR(150)</text>
+    <line x1="511" y1="204" x2="809" y2="204" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="222">PasswordHash</text>
+    <text class="type" x="798" y="222" text-anchor="end">NVARCHAR(256)</text>
+    <line x1="511" y1="230" x2="809" y2="230" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="248">CreatedAt</text>
+    <text class="type" x="798" y="248" text-anchor="end">DATETIME</text>
+  </g>
+  <g id="tbl-Budgets">
+    <rect x="980" y="90" width="300" height="228" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M980 126 V98 Q980 90 988 90 H1272 Q1280 90 1280 98 V126 Z" fill="#1A1919"/>
+    <text class="th" x="994" y="114">Budgets</text>
+    <text class="key" x="992" y="144" style="fill:#0066FF">PK</text>
+    <text class="col" x="1042" y="144" font-weight="600">Id</text>
+    <text class="type" x="1268" y="144" text-anchor="end">INT IDENTITY</text>
+    <line x1="981" y1="152" x2="1279" y2="152" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="170" style="fill:#0066FF">FK UQ</text>
+    <text class="col" x="1042" y="170">CategoryId</text>
+    <text class="type" x="1268" y="170" text-anchor="end">INT</text>
+    <line x1="981" y1="178" x2="1279" y2="178" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="196" style="fill:#0066FF">FK UQ</text>
+    <text class="col" x="1042" y="196">AdminId</text>
+    <text class="type" x="1268" y="196" text-anchor="end">INT</text>
+    <line x1="981" y1="204" x2="1279" y2="204" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="222" style="fill:#1A1919">UQ</text>
+    <text class="col" x="1042" y="222">BudgetMonth</text>
+    <text class="type" x="1268" y="222" text-anchor="end">TINYINT</text>
+    <line x1="981" y1="230" x2="1279" y2="230" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="248" style="fill:#1A1919">UQ</text>
+    <text class="col" x="1042" y="248">BudgetYear</text>
+    <text class="type" x="1268" y="248" text-anchor="end">SMALLINT</text>
+    <line x1="981" y1="256" x2="1279" y2="256" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="1042" y="274">LimitAmount</text>
+    <text class="type" x="1268" y="274" text-anchor="end">DECIMAL(18,2)</text>
+    <line x1="981" y1="282" x2="1279" y2="282" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="1042" y="300">CreatedAt</text>
+    <text class="type" x="1268" y="300" text-anchor="end">DATETIME</text>
+  </g>
+  <g id="tbl-Accounts">
+    <rect x="40" y="450" width="300" height="228" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M40 486 V458 Q40 450 48 450 H332 Q340 450 340 458 V486 Z" fill="#1A1919"/>
+    <text class="th" x="54" y="474">Accounts</text>
+    <text class="key" x="52" y="504" style="fill:#0066FF">PK</text>
+    <text class="col" x="102" y="504" font-weight="600">Id</text>
+    <text class="type" x="328" y="504" text-anchor="end">INT IDENTITY</text>
+    <line x1="41" y1="512" x2="339" y2="512" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="52" y="530" style="fill:#0066FF">FK UQ</text>
+    <text class="col" x="102" y="530">AdminId</text>
+    <text class="type" x="328" y="530" text-anchor="end">INT</text>
+    <line x1="41" y1="538" x2="339" y2="538" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="52" y="556" style="fill:#1A1919">UQ</text>
+    <text class="col" x="102" y="556">Name</text>
+    <text class="type" x="328" y="556" text-anchor="end">NVARCHAR(100)</text>
+    <line x1="41" y1="564" x2="339" y2="564" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="582">AccountType</text>
+    <text class="type" x="328" y="582" text-anchor="end">NVARCHAR(20)</text>
+    <line x1="41" y1="590" x2="339" y2="590" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="608">Balance</text>
+    <text class="type" x="328" y="608" text-anchor="end">DECIMAL(18,2)</text>
+    <line x1="41" y1="616" x2="339" y2="616" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="634">IsActive</text>
+    <text class="type" x="328" y="634" text-anchor="end">BIT</text>
+    <line x1="41" y1="642" x2="339" y2="642" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="102" y="660">CreatedAt</text>
+    <text class="type" x="328" y="660" text-anchor="end">DATETIME</text>
+  </g>
+  <g id="tbl-Transactions">
+    <rect x="510" y="450" width="300" height="280" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M510 486 V458 Q510 450 518 450 H802 Q810 450 810 458 V486 Z" fill="#1A1919"/>
+    <text class="th" x="524" y="474">Transactions</text>
+    <text class="key" x="522" y="504" style="fill:#0066FF">PK</text>
+    <text class="col" x="572" y="504" font-weight="600">Id</text>
+    <text class="type" x="798" y="504" text-anchor="end">INT IDENTITY</text>
+    <line x1="511" y1="512" x2="809" y2="512" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="522" y="530" style="fill:#0066FF">FK</text>
+    <text class="col" x="572" y="530">AccountId</text>
+    <text class="type" x="798" y="530" text-anchor="end">INT</text>
+    <line x1="511" y1="538" x2="809" y2="538" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="522" y="556" style="fill:#0066FF">FK</text>
+    <text class="col" x="572" y="556">CategoryId</text>
+    <text class="type" x="798" y="556" text-anchor="end">INT</text>
+    <line x1="511" y1="564" x2="809" y2="564" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="522" y="582" style="fill:#0066FF">FK</text>
+    <text class="col" x="572" y="582">AdminId</text>
+    <text class="type" x="798" y="582" text-anchor="end">INT</text>
+    <line x1="511" y1="590" x2="809" y2="590" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="608">TransactionType</text>
+    <text class="type" x="798" y="608" text-anchor="end">NVARCHAR(10)</text>
+    <line x1="511" y1="616" x2="809" y2="616" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="634">Amount</text>
+    <text class="type" x="798" y="634" text-anchor="end">DECIMAL(18,2)</text>
+    <line x1="511" y1="642" x2="809" y2="642" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="660">TransactionDate</text>
+    <text class="type" x="798" y="660" text-anchor="end">DATE</text>
+    <line x1="511" y1="668" x2="809" y2="668" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="686">Notes</text>
+    <text class="type" x="798" y="686" text-anchor="end">NVARCHAR(250) NULL</text>
+    <line x1="511" y1="694" x2="809" y2="694" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="572" y="712">CreatedAt</text>
+    <text class="type" x="798" y="712" text-anchor="end">DATETIME</text>
+  </g>
+  <g id="tbl-Categories">
+    <rect x="980" y="450" width="300" height="150" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+    <path d="M980 486 V458 Q980 450 988 450 H1272 Q1280 450 1280 458 V486 Z" fill="#1A1919"/>
+    <text class="th" x="994" y="474">Categories</text>
+    <text class="key" x="992" y="504" style="fill:#0066FF">PK</text>
+    <text class="col" x="1042" y="504" font-weight="600">Id</text>
+    <text class="type" x="1268" y="504" text-anchor="end">INT IDENTITY</text>
+    <line x1="981" y1="512" x2="1279" y2="512" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="530" style="fill:#1A1919">UQ</text>
+    <text class="col" x="1042" y="530">Name</text>
+    <text class="type" x="1268" y="530" text-anchor="end">NVARCHAR(50)</text>
+    <line x1="981" y1="538" x2="1279" y2="538" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="key" x="992" y="556" style="fill:#1A1919">UQ</text>
+    <text class="col" x="1042" y="556">CategoryType</text>
+    <text class="type" x="1268" y="556" text-anchor="end">NVARCHAR(10)</text>
+    <line x1="981" y1="564" x2="1279" y2="564" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="1042" y="582">Description</text>
+    <text class="type" x="1268" y="582" text-anchor="end">NVARCHAR(200) NULL</text>
+  </g>
+  <g id="rel-Admins-Transfers">
+    <path class="edge" d="M510 150 H340"/>
+    <line x1="500" y1="157" x2="500" y2="143" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="494" y1="157" x2="494" y2="143" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="356" y1="150" x2="340" y2="142" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="356" y1="150" x2="340" y2="150" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="356" y1="150" x2="340" y2="158" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="363" cy="150" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="425" y="134" text-anchor="middle">FK_Transfers_Admins</text>
+  </g>
+  <g id="rel-Admins-Budgets">
+    <path class="edge" d="M810 150 H980"/>
+    <line x1="820" y1="143" x2="820" y2="157" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="826" y1="143" x2="826" y2="157" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="964" y1="150" x2="980" y2="158" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="964" y1="150" x2="980" y2="150" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="964" y1="150" x2="980" y2="142" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="957" cy="150" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="895" y="134" text-anchor="middle">FK_Budgets_Admins</text>
+  </g>
+  <g id="rel-Admins-Transactions">
+    <path class="edge" d="M660 266 V450"/>
+    <line x1="667" y1="276" x2="653" y2="276" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="667" y1="282" x2="653" y2="282" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="660" y1="434" x2="652" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="660" y1="434" x2="660" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="660" y1="434" x2="668" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="660" cy="427" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="670" y="362" text-anchor="start">FK_Transactions_Admins</text>
+  </g>
+  <g id="rel-Admins-Accounts">
+    <path class="edge" d="M560 266 V400 H290 V450"/>
+    <line x1="567" y1="276" x2="553" y2="276" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="567" y1="282" x2="553" y2="282" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="290" y1="434" x2="282" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="290" y1="434" x2="290" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="290" y1="434" x2="298" y2="450" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="290" cy="427" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="302" y="440" text-anchor="start">FK_Accounts_Admins</text>
+  </g>
+  <g id="rel-Accounts-Transfers-From">
+    <path class="edge" d="M110 450 V344"/>
+    <line x1="103" y1="440" x2="117" y2="440" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="103" y1="434" x2="117" y2="434" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="110" y1="360" x2="118" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="110" y1="360" x2="110" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="110" y1="360" x2="102" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="110" cy="367" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="102" y="420" text-anchor="end">From</text>
+  </g>
+  <g id="rel-Accounts-Transfers-To">
+    <path class="edge" d="M200 450 V344"/>
+    <line x1="193" y1="440" x2="207" y2="440" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="193" y1="434" x2="207" y2="434" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="200" y1="360" x2="208" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="200" y1="360" x2="200" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="200" y1="360" x2="192" y2="344" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="200" cy="367" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="208" y="420" text-anchor="start">To</text>
+  </g>
+  <g id="rel-Accounts-Transactions">
+    <path class="edge" d="M340 560 H510"/>
+    <line x1="350" y1="553" x2="350" y2="567" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="356" y1="553" x2="356" y2="567" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="494" y1="560" x2="510" y2="568" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="494" y1="560" x2="510" y2="560" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="494" y1="560" x2="510" y2="552" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="487" cy="560" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="425" y="544" text-anchor="middle">FK_Transactions_Accounts</text>
+  </g>
+  <g id="rel-Categories-Transactions">
+    <path class="edge" d="M980 520 H810"/>
+    <line x1="970" y1="527" x2="970" y2="513" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="964" y1="527" x2="964" y2="513" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="826" y1="520" x2="810" y2="512" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="826" y1="520" x2="810" y2="520" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="826" y1="520" x2="810" y2="528" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="833" cy="520" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="895" y="504" text-anchor="middle">FK_Transactions_Categories</text>
+  </g>
+  <g id="rel-Categories-Budgets">
+    <path class="edge" d="M1130 450 V318"/>
+    <line x1="1123" y1="440" x2="1137" y2="440" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="1123" y1="434" x2="1137" y2="434" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="1130" y1="334" x2="1138" y2="318" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="1130" y1="334" x2="1130" y2="318" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="1130" y1="334" x2="1122" y2="318" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="1130" cy="341" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="rel" x="1140" y="390" text-anchor="start">FK_Budgets_Categories</text>
+  </g>
+  <text class="rel" x="230" y="364" style="fill:#5F5B57">From: FK_Transfers_Accounts_From</text>
+  <text class="rel" x="230" y="380" style="fill:#5F5B57">To: FK_Transfers_Accounts_To</text>
+  <g id="legend">
+    <rect x="40" y="770" width="1240" height="90" rx="8" fill="#FFFFFF" stroke="#C9C4BF" stroke-width="1"/>
+    <text class="col" x="60" y="798" font-weight="600">Legend</text>
+    <text class="key" x="60" y="826" style="fill:#0066FF">PK</text><text class="col" x="84" y="826">primary key</text>
+    <text class="key" x="190" y="826" style="fill:#0066FF">FK</text><text class="col" x="214" y="826">foreign key</text>
+    <text class="key" x="320" y="826">UQ</text><text class="col" x="346" y="826">part of a UNIQUE constraint</text>
+    <line x1="600" y1="822" x2="650" y2="822" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="610" y1="815" x2="610" y2="829" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="616" y1="815" x2="616" y2="829" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="col" x="662" y="826">exactly one (parent side)</text>
+    <line x1="880" y1="822" x2="930" y2="822" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="914" y1="822" x2="930" y2="830" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="914" y1="822" x2="930" y2="822" stroke="#1A1919" stroke-width="1.5"/>
+    <line x1="914" y1="822" x2="930" y2="814" stroke="#1A1919" stroke-width="1.5"/>
+    <circle cx="907" cy="822" r="5" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+    <text class="col" x="942" y="826">zero or many (child side)</text>
+    <text class="sub" x="60" y="850">Each line is labeled with its foreign key. Transfers has two foreign keys to Accounts (From and To). Categories is a shared list with no AdminId.</text>
+  </g>
+</svg>

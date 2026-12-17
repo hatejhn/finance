@@ -1,0 +1,10 @@
+@inject NavigationManager Nav
+
+@code {
+    protected override void OnInitialized()
+    {
+        var returnUrl = Uri.EscapeDataString(Nav.ToBaseRelativePath(Nav.Uri));
+        // forceLoad: the login page is static SSR and must be a full page request
+        Nav.NavigateTo($"login?returnUrl={returnUrl}", forceLoad: true);
+    }
+}

@@ -1,0 +1,235 @@
+@page "/categories"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ICategoryRepository CategoryRepo
+@inject ToastService Toasts
+
+<PageTitle>Categories · Finance Tracker</PageTitle>
+
+<PageHeader Title="Categories" Subtitle="Group entries as income or expense. Budgets use expense categories.">
+    <Actions>
+        <button type="button" class="btn btn-primary" @onclick="() => OpenAdd(EntryTypes.Expense)"><Icon Name="plus" Size="18" /> Add category</button>
+    </Actions>
+</PageHeader>
+
+@if (loadError is not null)
+{
+    <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@loadError</span></div>
+}
+else if (rows is null)
+{
+    <div class="grid grid-2" aria-busy="true" aria-label="Loading categories">
+        @for (var c = 0; c < 2; c++)
+        {
+            <div class="card">
+                @for (var i = 0; i < 4; i++)
+                {
+                    <p><span class="skeleton"></span></p>
+                }
+            </div>
+        }
+    </div>
+}
+else if (rows.Count == 0)
+{
+    <EmptyState Title="No categories yet" Message="Add an income or expense category so you can record entries and set budgets." IconName="tag">
+        <button type="button" class="btn btn-secondary" @onclick="() => OpenAdd(EntryTypes.Expense)"><Icon Name="plus" Size="18" /> Add category</button>
+    </EmptyState>
+}
+else
+{
+    <div class="grid grid-2">
+        @foreach (var type in new[] { EntryTypes.Income, EntryTypes.Expense })
+        {
+            var list = rows.Where(r => r.CategoryType == type).OrderBy(r => r.CategoryName).ToList();
+            var label = type == EntryTypes.Income ? "Income" : "Expense";
+            <section aria-labelledby="@($"cat-{type}")">
+                <div class="section__head">
+                    <h2 id="@($"cat-{type}")">@label <span class="muted small">@list.Count</span></h2>
+                    <StatusBadge Value="@type" />
+                </div>
+                @if (list.Count == 0)
+                {
+                    <div class="card">
+                        <EmptyState Title="@($"No {label.ToLowerInvariant()} categories")" Message="Add one to start grouping these entries." IconName="tag">
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => OpenAdd(type)">Add @label.ToLowerInvariant() category</button>
+                        </EmptyState>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Name</th>
+                                    <th scope="col" class="num">Used in</th>
+                                    <th scope="col"><span class="sr-only">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in list)
+                                {
+                                    <tr @key="c.CategoryId">
+                                        <td>
+                                            <div class="cell-main">@c.CategoryName</div>
+                                            @if (!string.IsNullOrWhiteSpace(c.Description))
+                                            {
+                                                <div class="cell-sub">@c.Description</div>
+                                            }
+                                        </td>
+                                        <td class="num">@(c.UsageCount == 1 ? "1 entry" : $"{c.UsageCount} entries")</td>
+                                        <td class="text-right">
+                                            <button type="button" class="btn btn-ghost btn-icon" aria-label="@($"Edit {c.CategoryName}")" @onclick="() => OpenEdit(c)">
+                                                <Icon Name="edit" Size="16" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </div>
+}
+
+<Sheet Open="sheetOpen" Title="@(editingId is null ? "Add category" : "Edit category")" OnClose="CloseSheet">
+    <Body>
+        <EditForm id="category-form" class="form" Model="form" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+            @if (formError is not null)
+            {
+                <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@formError</span></div>
+            }
+            <div class="field">
+                <label class="field__label" for="cat-name">Name</label>
+                <InputText id="cat-name" class="input" @bind-Value="form.Name" maxlength="50" autocomplete="off" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="field">
+                <span class="field__label" id="cat-type-label">Type</span>
+                @if (editingId is null)
+                {
+                    <div class="segmented" role="group" aria-labelledby="cat-type-label">
+                        <button type="button" aria-pressed="@(form.CategoryType == EntryTypes.Income ? "true" : "false")"
+                                @onclick="() => form.CategoryType = EntryTypes.Income">Income</button>
+                        <button type="button" aria-pressed="@(form.CategoryType == EntryTypes.Expense ? "true" : "false")"
+                                @onclick="() => form.CategoryType = EntryTypes.Expense">Expense</button>
+                    </div>
+                }
+                else
+                {
+                    <div aria-labelledby="cat-type-label"><StatusBadge Value="@form.CategoryType" /></div>
+                    <span class="field__hint">Type cannot change after creation so past entries keep their meaning.</span>
+                }
+            </div>
+            <div class="field">
+                <label class="field__label" for="cat-desc">Description <span class="muted">(optional)</span></label>
+                <InputTextArea id="cat-desc" class="textarea" rows="3" @bind-Value="form.Description" maxlength="200" />
+                <span class="field__hint">Up to 200 characters.</span>
+                <ValidationMessage For="() => form.Description" />
+            </div>
+        </EditForm>
+    </Body>
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="CloseSheet" disabled="@saving">Cancel</button>
+        <button type="submit" class="btn btn-primary" form="category-form" disabled="@saving">
+            @if (saving) { <span class="spinner" aria-hidden="true"></span> }
+            Save category
+        </button>
+    </Footer>
+</Sheet>
+
+@code {
+    private IReadOnlyList<CategoryItem>? rows;
+    private string? loadError;
+
+    private bool sheetOpen;
+    private int? editingId;
+    private CategoryForm form = new();
+    private bool saving;
+    private string? formError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            loadError = null;
+            rows = await CategoryRepo.GetAllAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            loadError = ex.Message;
+        }
+    }
+
+    private void OpenAdd(string type)
+    {
+        editingId = null;
+        form = new CategoryForm { CategoryType = type };
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void OpenEdit(CategoryItem c)
+    {
+        editingId = c.CategoryId;
+        form = new CategoryForm { Name = c.CategoryName, CategoryType = c.CategoryType, Description = c.Description };
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void CloseSheet()
+    {
+        if (saving) return;
+        sheetOpen = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        formError = null;
+        try
+        {
+            var name = form.Name.Trim();
+            var description = string.IsNullOrWhiteSpace(form.Description) ? null : form.Description.Trim();
+            if (editingId is int id)
+            {
+                await CategoryRepo.UpdateAsync(id, name, description);
+                Toasts.Success("Category updated");
+            }
+            else
+            {
+                await CategoryRepo.AddAsync(name, form.CategoryType, description);
+                Toasts.Success("Category added");
+            }
+            sheetOpen = false;
+            await LoadAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private sealed class CategoryForm
+    {
+        [Required(ErrorMessage = "Enter a name.")]
+        [StringLength(50, ErrorMessage = "Use 50 characters or fewer.")]
+        public string Name { get; set; } = "";
+
+        [Required]
+        public string CategoryType { get; set; } = EntryTypes.Expense;
+
+        [StringLength(200, ErrorMessage = "Use 200 characters or fewer.")]
+        public string? Description { get; set; }
+    }
+}

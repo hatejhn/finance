@@ -1,0 +1,82 @@
+@using System.Globalization
+@* Budget status for the selected month (vw_MonthlyBudgetStatus).
+   Alerts come first, then the five budgets with the highest share used. *@
+<section class="card" aria-labelledby="budgets-title">
+    <div class="card__head">
+        <h2 class="card__title" id="budgets-title">Budgets</h2>
+        <a class="small" href="@BudgetsUrl">Manage budgets</a>
+    </div>
+
+    @if (Budgets.Count == 0)
+    {
+        <EmptyState Title="No budgets for this month" Message="Set a monthly limit for a category to see how much is left." IconName="target">
+            <a class="btn btn-secondary" href="@BudgetsUrl"><Icon Name="plus" Size="18" /> Set a budget</a>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="grid">
+            @if (OverLimit.Count > 0 || Summary.BudgetsOverLimit > 0)
+            {
+                <div class="alert alert--error" role="alert">
+                    <Icon Name="alert" Size="16" />
+                    <span>
+                        <span class="alert__title">Over limit:</span>
+                        @(OverLimit.Count > 0 ? string.Join(", ", OverLimit) : Plural(Summary.BudgetsOverLimit))
+                    </span>
+                </div>
+            }
+            @if (NearLimit.Count > 0 || Summary.BudgetsNearLimit > 0)
+            {
+                <div class="alert alert--warn" role="status">
+                    <Icon Name="alert" Size="16" />
+                    <span>
+                        <span class="alert__title">Near limit:</span>
+                        @(NearLimit.Count > 0 ? string.Join(", ", NearLimit) : Plural(Summary.BudgetsNearLimit))
+                    </span>
+                </div>
+            }
+
+            <div>
+                @foreach (var b in Budgets.OrderByDescending(b => b.PercentUsed).ThenBy(b => b.CategoryName).Take(5))
+                {
+                    <div class="budget-row" @key="b.BudgetId">
+                        <div class="budget-row__top">
+                            <span class="budget-row__name">@b.CategoryName</span>
+                            <StatusBadge Value="@b.BudgetStatus" />
+                        </div>
+                        <div class="progress @StatusBadge.ProgressClass(b.BudgetStatus)" style="--pct: @Pct(b.PercentUsed)"
+                             role="progressbar" aria-label="@($"{b.CategoryName} budget used")"
+                             aria-valuemin="0" aria-valuemax="100" aria-valuenow="@AriaNow(b.PercentUsed)"
+                             aria-valuetext="@($"{Fmt.Percent(b.PercentUsed)} used")"><span></span></div>
+                        <div class="budget-row__top">
+                            <span class="budget-row__nums">@Fmt.Money(b.SpentAmount) of @Fmt.Money(b.LimitAmount)</span>
+                            <span class="budget-row__nums">
+                                @(b.RemainingAmount >= 0 ? $"{Fmt.Money(b.RemainingAmount)} left" : $"{Fmt.Money(-b.RemainingAmount)} over")
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MonthlyBudget> Budgets { get; set; } = [];
+    [Parameter, EditorRequired] public DashboardSummary Summary { get; set; } = default!;
+    [Parameter] public int Month { get; set; }
+    [Parameter] public int Year { get; set; }
+
+    private string BudgetsUrl => $"/budgets?month={Month}&year={Year}";
+
+    private List<string> OverLimit => Budgets.Where(b => b.BudgetStatus == BudgetStatuses.OverLimit).Select(b => b.CategoryName).ToList();
+    private List<string> NearLimit => Budgets.Where(b => b.BudgetStatus == BudgetStatuses.NearLimit).Select(b => b.CategoryName).ToList();
+
+    private static string Plural(int n) => n == 1 ? "1 budget" : $"{n} budgets";
+
+    // CSS caps the bar at 100%; the value itself is passed as-is (InvariantCulture so "82.5" never becomes "82,5").
+    private static string Pct(decimal value) => Math.Max(0m, value).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    private static string AriaNow(decimal value) => Math.Clamp(value, 0m, 100m).ToString("0.##", CultureInfo.InvariantCulture);
+}

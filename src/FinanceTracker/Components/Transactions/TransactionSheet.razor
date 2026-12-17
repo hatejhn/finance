@@ -1,0 +1,332 @@
+@* Record an income or expense entry. Used by the Transactions page, the dashboard and account pages.
+   <TransactionSheet Open="showSheet" InitialType="@EntryTypes.Income" InitialAccountId="accountId"
+                     OnClose="() => showSheet = false" OnSaved="OnEntrySaved" />
+   Loads accounts and categories each time it opens. SQL Server (sp_RecordTransaction) is the final check. *@
+@using System.Globalization
+@inject IAccountRepository AccountsRepo
+@inject ICategoryRepository CategoriesRepo
+@inject ITransactionRepository TransactionsRepo
+@inject CurrentAdmin CurrentAdmin
+@inject ToastService Toasts
+
+<Sheet Open="Open" Title="Record entry" OnClose="CloseAsync">
+    <Body>
+        @if (loadError is not null)
+        {
+            <div class="alert alert--error" role="alert">
+                <Icon Name="alert" Size="18" />
+                <span>@loadError</span>
+            </div>
+        }
+        else if (accounts is null || categories is null)
+        {
+            <div class="form" aria-busy="true">
+                <span class="sr-only">Loading</span>
+                @for (var i = 0; i < 5; i++)
+                {
+                    <span class="skeleton"></span>
+                }
+            </div>
+        }
+        else if (accounts.Count == 0)
+        {
+            <EmptyState Title="No active accounts" Message="Add an account first. Every entry is recorded against an account." IconName="wallet">
+                <a class="btn btn-secondary" href="/accounts">Go to accounts</a>
+            </EmptyState>
+        }
+        else
+        {
+            <EditForm id="@formId" Model="form" OnSubmit="SubmitAsync" class="form">
+                <div class="segmented segmented--block" role="group" aria-label="Entry type">
+                    <button type="button" aria-pressed="@IsType(EntryTypes.Income)" @onclick="() => SetType(EntryTypes.Income)">
+                        <Icon Name="arrow-down" Size="16" /> Income
+                    </button>
+                    <button type="button" aria-pressed="@IsType(EntryTypes.Expense)" @onclick="() => SetType(EntryTypes.Expense)">
+                        <Icon Name="arrow-up" Size="16" /> Expense
+                    </button>
+                </div>
+
+                @if (saveError is not null)
+                {
+                    <div class="alert alert--error" role="alert">
+                        <Icon Name="alert" Size="18" />
+                        <span>@saveError</span>
+                    </div>
+                }
+
+                <div class="field">
+                    <label class="field__label" for="@($"{formId}-amount")">Amount</label>
+                    <div class="input-affix">
+                        <span class="input-affix__prefix" aria-hidden="true">@Fmt.CurrencySymbol</span>
+                        <input id="@($"{formId}-amount")" class="input input-amount-lg @(errors.ContainsKey(nameof(FormModel.Amount)) ? "invalid" : "")"
+                               type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required
+                               aria-invalid="@errors.ContainsKey(nameof(FormModel.Amount))"
+                               aria-describedby="@($"{formId}-amount-msg")"
+                               @bind="form.Amount" @bind:event="oninput" />
+                    </div>
+                    <div id="@($"{formId}-amount-msg")">
+                        @if (errors.TryGetValue(nameof(FormModel.Amount), out var amountError))
+                        {
+                            <span class="validation-message">@amountError</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="@($"{formId}-account")">Account</label>
+                    <InputSelect id="@($"{formId}-account")" class="select" TValue="int?" @bind-Value="form.AccountId"
+                                 aria-describedby="@($"{formId}-account-msg")">
+                        <option value="">Choose an account</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.AccountId">@a.AccountName · @Fmt.Money(a.Balance)</option>
+                        }
+                    </InputSelect>
+                    <div id="@($"{formId}-account-msg")">
+                        @if (errors.TryGetValue(nameof(FormModel.AccountId), out var accountError))
+                        {
+                            <span class="validation-message">@accountError</span>
+                        }
+                        else if (form.Type == EntryTypes.Expense && SelectedAccount is { } acc)
+                        {
+                            <span class="field__hint">Available: <span class="tnum">@Fmt.Money(acc.Balance)</span></span>
+                        }
+                    </div>
+                    @if (form.Type == EntryTypes.Expense && SelectedAccount is { } over && ParsedAmount is { } amt && amt > over.Balance)
+                    {
+                        <div class="alert alert--warn" role="status">
+                            <Icon Name="alert" Size="18" />
+                            <span>This is more than the account balance of @Fmt.Money(over.Balance). The expense will be blocked.</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="@($"{formId}-category")">Category</label>
+                    <InputSelect id="@($"{formId}-category")" class="select" TValue="int?" @bind-Value="form.CategoryId">
+                        <option value="">Choose a category</option>
+                        @foreach (var c in CategoriesForType)
+                        {
+                            <option value="@c.CategoryId">@c.CategoryName</option>
+                        }
+                    </InputSelect>
+                    @if (errors.TryGetValue(nameof(FormModel.CategoryId), out var categoryError))
+                    {
+                        <span class="validation-message">@categoryError</span>
+                    }
+                    else if (!CategoriesForType.Any())
+                    {
+                        <span class="field__hint">No @(form.Type == EntryTypes.Income ? "income" : "expense") categories yet. <a href="/categories">Add one</a>.</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="@($"{formId}-date")">Date</label>
+                    <InputDate id="@($"{formId}-date")" class="input" TValue="DateTime" @bind-Value="form.Date"
+                               max="@DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                    @if (errors.TryGetValue(nameof(FormModel.Date), out var dateError))
+                    {
+                        <span class="validation-message">@dateError</span>
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="@($"{formId}-note")">Note <span class="muted">(optional)</span></label>
+                    <InputTextArea id="@($"{formId}-note")" class="textarea" maxlength="@NoteMax" @bind-Value="form.Note" />
+                    @if (errors.TryGetValue(nameof(FormModel.Note), out var noteError))
+                    {
+                        <span class="validation-message">@noteError</span>
+                    }
+                    else
+                    {
+                        <span class="field__hint">@(form.Note?.Length ?? 0) / @NoteMax</span>
+                    }
+                </div>
+            </EditForm>
+        }
+    </Body>
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="CloseAsync">Cancel</button>
+        @if (accounts is { Count: > 0 } && loadError is null)
+        {
+            <button type="submit" form="@formId" class="btn btn-primary" disabled="@saving">
+                @if (saving)
+                {
+                    <span class="spinner" aria-hidden="true"></span>
+                }
+                @(form.Type == EntryTypes.Income ? "Save income" : "Save expense")
+            </button>
+        }
+    </Footer>
+</Sheet>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string InitialType { get; set; } = EntryTypes.Expense;
+    [Parameter] public int? InitialAccountId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private const int NoteMax = 250;
+
+    private readonly string formId = "entry-form-" + Guid.NewGuid().ToString("N")[..8];
+    private FormModel form = new();
+    private readonly Dictionary<string, string> errors = [];
+    private IReadOnlyList<AccountSummary>? accounts;
+    private IReadOnlyList<CategoryItem>? categories;
+    private string? loadError;
+    private string? saveError;
+    private bool saving;
+    private bool wasOpen;
+
+    private sealed class FormModel
+    {
+        public string Type { get; set; } = EntryTypes.Expense;
+        public string? Amount { get; set; }
+        public int? AccountId { get; set; }
+        public int? CategoryId { get; set; }
+        public DateTime Date { get; set; } = DateTime.Today;
+        public string? Note { get; set; }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !wasOpen)
+        {
+            wasOpen = true;
+            ResetForm(InitialType, InitialAccountId);
+            await LoadAsync();
+        }
+        else if (!Open)
+        {
+            wasOpen = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        accounts = null;
+        categories = null;
+        loadError = null;
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            accounts = await AccountsRepo.GetActiveAsync(adminId);
+            categories = await CategoriesRepo.GetAllAsync();
+
+            // Drop a preselected account that is archived or not this admin's.
+            if (form.AccountId is { } id && accounts.All(a => a.AccountId != id))
+                form.AccountId = null;
+            if (form.AccountId is null && accounts.Count == 1)
+                form.AccountId = accounts[0].AccountId;
+        }
+        catch (BusinessRuleException ex)
+        {
+            loadError = ex.Message;
+        }
+    }
+
+    private void ResetForm(string type, int? accountId)
+    {
+        form = new FormModel
+        {
+            Type = type == EntryTypes.Income ? EntryTypes.Income : EntryTypes.Expense,
+            AccountId = accountId,
+            Date = DateTime.Today
+        };
+        errors.Clear();
+        saveError = null;
+    }
+
+    private string IsType(string type) => form.Type == type ? "true" : "false";
+
+    private void SetType(string type)
+    {
+        form.Type = type;
+        if (form.CategoryId is { } id && CategoriesForType.All(c => c.CategoryId != id))
+            form.CategoryId = null;
+        errors.Remove(nameof(FormModel.CategoryId));
+        saveError = null;
+    }
+
+    private IEnumerable<CategoryItem> CategoriesForType =>
+        (categories ?? []).Where(c => c.CategoryType == form.Type).OrderBy(c => c.CategoryName);
+
+    private AccountSummary? SelectedAccount =>
+        form.AccountId is { } id ? accounts?.FirstOrDefault(a => a.AccountId == id) : null;
+
+    private decimal? ParsedAmount =>
+        decimal.TryParse(form.Amount?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    private bool Validate()
+    {
+        errors.Clear();
+
+        var raw = form.Amount?.Trim();
+        if (string.IsNullOrEmpty(raw))
+            errors[nameof(FormModel.Amount)] = "Enter an amount.";
+        else if (ParsedAmount is not { } amount)
+            errors[nameof(FormModel.Amount)] = "Enter a number, like 1250.50.";
+        else if (amount <= 0)
+            errors[nameof(FormModel.Amount)] = "Amount must be greater than zero.";
+        else if (decimal.Round(amount, 2) != amount)
+            errors[nameof(FormModel.Amount)] = "Use at most 2 decimal places.";
+        else if (amount > 9_999_999_999_999_999.99m)
+            errors[nameof(FormModel.Amount)] = "Amount is too large.";
+
+        if (SelectedAccount is null)
+            errors[nameof(FormModel.AccountId)] = "Choose an account.";
+
+        if (form.CategoryId is not { } catId || CategoriesForType.All(c => c.CategoryId != catId))
+            errors[nameof(FormModel.CategoryId)] = "Choose a category.";
+
+        if (form.Date.Date > DateTime.Today)
+            errors[nameof(FormModel.Date)] = "Date cannot be in the future.";
+        else if (form.Date.Year < 1900)
+            errors[nameof(FormModel.Date)] = "Enter a valid date.";
+
+        if ((form.Note?.Trim().Length ?? 0) > NoteMax)
+            errors[nameof(FormModel.Note)] = $"Keep the note under {NoteMax} characters.";
+
+        return errors.Count == 0;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (saving) return;
+        saveError = null;
+        if (!Validate()) return;
+
+        saving = true;
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            var note = string.IsNullOrWhiteSpace(form.Note) ? null : form.Note.Trim();
+            var type = form.Type;
+            var result = await TransactionsRepo.RecordAsync(adminId, new NewTransaction(
+                form.AccountId!.Value,
+                form.CategoryId!.Value,
+                type,
+                ParsedAmount!.Value,
+                form.Date.Date,
+                note));
+
+            Toasts.Success($"{(type == EntryTypes.Income ? "Income" : "Expense")} saved · New balance {Fmt.Money(result.NewBalance)}");
+
+            var keepAccount = form.AccountId;
+            ResetForm(type, keepAccount);
+            await LoadAsync(); // balances changed
+            await OnSaved.InvokeAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            saveError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private Task CloseAsync() => saving ? Task.CompletedTask : OnClose.InvokeAsync();
+}

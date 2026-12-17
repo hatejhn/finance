@@ -1,0 +1,221 @@
+@page "/transfers"
+@attribute [Authorize]
+@using FinanceTracker.Components.Transfers
+@inject ITransferRepository TransferRepo
+@inject CurrentAdmin CurrentAdmin
+
+<PageTitle>Transfers · Finance Tracker</PageTitle>
+
+<PageHeader Title="Transfers" Subtitle="Money moved between your accounts.">
+    <Actions>
+        <button class="btn btn-primary" @onclick="() => sheetOpen = true"><Icon Name="plus" Size="18" /> New transfer</button>
+    </Actions>
+</PageHeader>
+
+<div class="toolbar" role="search" aria-label="Filter transfers">
+    <div class="field">
+        <label class="field__label" for="transfers-from">From</label>
+        <input id="transfers-from" type="date" class="input" value="@DateValue(fromDate)"
+               max="@DateValue(toDate ?? DateTime.Today)" @onchange="OnFromDateChanged" />
+    </div>
+    <div class="field">
+        <label class="field__label" for="transfers-to">To</label>
+        <input id="transfers-to" type="date" class="input" value="@DateValue(toDate)"
+               min="@DateValue(fromDate)" @onchange="OnToDateChanged" />
+    </div>
+    <div class="toolbar__end" role="group" aria-label="Quick ranges">
+        @foreach (var r in Ranges)
+        {
+            <button type="button" class="chip" aria-pressed="@(range == r ? "true" : "false")" @onclick="() => ApplyRangeAsync(r)">@r</button>
+        }
+    </div>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert--error" role="alert">
+        <Icon Name="alert" Size="18" />
+        <span>@error</span>
+    </div>
+}
+
+<div class="grid grid-2">
+    <div class="stat-card">
+        <span class="stat-card__label">Moved this period</span>
+        @if (rows is null)
+        {
+            <span class="skeleton"></span>
+        }
+        else
+        {
+            <span class="stat-card__value">@Fmt.Money(rows.Sum(r => r.Amount))</span>
+        }
+        <span class="stat-card__meta">@PeriodLabel</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label">Transfers</span>
+        @if (rows is null)
+        {
+            <span class="skeleton"></span>
+        }
+        else
+        {
+            <span class="stat-card__value">@rows.Count</span>
+        }
+        <span class="stat-card__meta">Not counted as income or spending</span>
+    </div>
+</div>
+
+<section class="section" aria-label="Transfer history">
+    @if (rows is null)
+    {
+        <div class="table-wrap" aria-busy="true">
+            <table class="table">
+                <caption class="sr-only">Loading transfers</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">From / To</th>
+                        <th scope="col" class="num">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < 5; i++)
+                    {
+                        <tr>
+                            <td><span class="skeleton"></span></td>
+                            <td><span class="skeleton"></span></td>
+                            <td class="num"><span class="skeleton"></span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (rows.Count == 0)
+    {
+        <EmptyState Title="No transfers in this period"
+                    Message="Move money between your accounts, or choose a wider date range."
+                    IconName="transfer">
+            <button class="btn btn-secondary" @onclick="() => ApplyRangeAsync(AllTime)">Show all time</button>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <caption class="sr-only">Transfers, newest first</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">From / To</th>
+                        <th scope="col" class="num">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in rows)
+                    {
+                        <tr @key="t.TransferId">
+                            <td class="nowrap">@Fmt.Date(t.TransferDate)</td>
+                            <td>
+                                <div class="cell-main">
+                                    <Icon Name="transfer" Size="16" />
+                                    @t.FromAccountName <Icon Name="chevron-right" Size="14" Class="muted" /><span class="sr-only">to</span> @t.ToAccountName
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(t.Notes))
+                                {
+                                    <div class="cell-sub">@t.Notes</div>
+                                }
+                            </td>
+                            <td class="num">@Fmt.Money(t.Amount)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<TransferSheet Open="sheetOpen" OnClose="() => sheetOpen = false" OnSaved="OnSavedAsync" />
+
+@code {
+    private const string ThisMonth = "This month";
+    private const string LastMonth = "Last month";
+    private const string Last90 = "Last 90 days";
+    private const string AllTime = "All time";
+    private static readonly string[] Ranges = [ThisMonth, LastMonth, Last90, AllTime];
+
+    private IReadOnlyList<TransferDetail>? rows;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private string? range;
+    private string? error;
+    private bool sheetOpen;
+
+    private string PeriodLabel => (fromDate, toDate) switch
+    {
+        (null, null) => "All time",
+        ({ } f, { } t) => $"{Fmt.Date(f)} to {Fmt.Date(t)}",
+        ({ } f, null) => $"Since {Fmt.Date(f)}",
+        (null, { } t) => $"Up to {Fmt.Date(t)}",
+    };
+
+    protected override Task OnInitializedAsync() => ApplyRangeAsync(ThisMonth);
+
+    private static string? DateValue(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static DateTime? ParseDate(object? value) =>
+        DateTime.TryParseExact(value?.ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    private async Task ApplyRangeAsync(string r)
+    {
+        var today = DateTime.Today;
+        var monthStart = new DateTime(today.Year, today.Month, 1);
+        (fromDate, toDate) = r switch
+        {
+            ThisMonth => (monthStart, today),
+            LastMonth => (monthStart.AddMonths(-1), monthStart.AddDays(-1)),
+            Last90 => (today.AddDays(-89), today),
+            _ => ((DateTime?)null, (DateTime?)null),
+        };
+        range = r;
+        await LoadAsync();
+    }
+
+    private async Task OnFromDateChanged(ChangeEventArgs e)
+    {
+        fromDate = ParseDate(e.Value);
+        range = null;
+        await LoadAsync();
+    }
+
+    private async Task OnToDateChanged(ChangeEventArgs e)
+    {
+        toDate = ParseDate(e.Value);
+        range = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        rows = null;
+        error = null;
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            rows = await TransferRepo.GetAsync(adminId, fromDate, toDate);
+        }
+        catch (BusinessRuleException ex)
+        {
+            rows = [];
+            error = ex.Message;
+        }
+    }
+
+    private async Task OnSavedAsync()
+    {
+        sheetOpen = false;
+        await LoadAsync();
+    }
+}

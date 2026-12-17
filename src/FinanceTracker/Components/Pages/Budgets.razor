@@ -1,0 +1,433 @@
+@page "/budgets"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@inject IBudgetRepository BudgetRepo
+@inject ICategoryRepository CategoryRepo
+@inject CurrentAdmin CurrentAdmin
+@inject ToastService Toasts
+
+<PageTitle>Budgets · Finance Tracker</PageTitle>
+
+<PageHeader Title="Budgets" Subtitle="Monthly spending limits per expense category. Near limit starts at 80% used.">
+    <Actions>
+        <MonthPicker Month="month" Year="year" OnChange="SetMonthAsync" />
+        <button type="button" class="btn btn-primary" @onclick="OpenAdd" disabled="@(budgets is null)">
+            <Icon Name="plus" Size="18" /> Set budget
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrEmpty(loadError))
+{
+    <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@loadError</span></div>
+}
+else if (budgets is null)
+{
+    <div class="grid" aria-busy="true" aria-label="Loading budgets">
+        <div class="grid grid-3">
+            @for (var i = 0; i < 3; i++)
+            {
+                <div class="stat-card">
+                    <span class="skeleton"></span>
+                    <span class="skeleton"></span>
+                </div>
+            }
+        </div>
+        <div class="card">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="budget-row">
+                    <span class="skeleton"></span>
+                    <span class="skeleton"></span>
+                    <span class="skeleton"></span>
+                </div>
+            }
+        </div>
+    </div>
+}
+else if (budgets.Count == 0)
+{
+    <div class="card">
+        @if (expenseCategories.Count == 0)
+        {
+            <EmptyState Title="@($"No budgets for {MonthLabel}")"
+                        Message="Budgets need an expense category. Add one first, then set a limit for it."
+                        IconName="target">
+                <a class="btn btn-secondary" href="/categories"><Icon Name="tag" Size="18" /> Go to categories</a>
+            </EmptyState>
+        }
+        else
+        {
+            <EmptyState Title="@($"No budgets for {MonthLabel}")"
+                        Message="Set a monthly limit for an expense category to see how much you have left."
+                        IconName="target">
+                <button type="button" class="btn btn-secondary" @onclick="OpenAdd"><Icon Name="plus" Size="18" /> Set budget</button>
+            </EmptyState>
+        }
+    </div>
+}
+else
+{
+    var totalLimit = budgets.Sum(b => b.LimitAmount);
+    var totalSpent = budgets.Sum(b => b.SpentAmount);
+    var remaining = totalLimit - totalSpent;
+    var over = budgets.Where(b => b.BudgetStatus == BudgetStatuses.OverLimit).ToList();
+    var near = budgets.Where(b => b.BudgetStatus == BudgetStatuses.NearLimit).ToList();
+
+    <div class="grid">
+        <div class="grid grid-3">
+            <div class="stat-card">
+                <span class="stat-card__label">Total limit</span>
+                <span class="stat-card__value">@Fmt.Money(totalLimit)</span>
+                <span class="stat-card__meta">@budgets.Count @(budgets.Count == 1 ? "budget" : "budgets") in @MonthLabel</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card__label">Total spent</span>
+                <span class="stat-card__value">@Fmt.Money(totalSpent)</span>
+                <span class="stat-card__meta">@Fmt.Percent(totalLimit == 0 ? 0 : Math.Round(totalSpent / totalLimit * 100, 1)) of total limit</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card__label">Remaining</span>
+                <span class="stat-card__value @(remaining < 0 ? "text-neg" : "")">@Fmt.Money(remaining)</span>
+                <span class="stat-card__meta">@StatusMeta(near.Count, over.Count)</span>
+            </div>
+        </div>
+
+        @if (over.Count > 0)
+        {
+            <div class="alert alert--error" role="status">
+                <Icon Name="alert" Size="16" />
+                <div>
+                    <p class="alert__title">@over.Count @(over.Count == 1 ? "budget is" : "budgets are") over the limit</p>
+                    <p>@string.Join(", ", over.Select(b => $"{b.CategoryName} ({Fmt.Money(-b.RemainingAmount)} over)"))</p>
+                </div>
+            </div>
+        }
+        @if (near.Count > 0)
+        {
+            <div class="alert alert--warn" role="status">
+                <Icon Name="alert" Size="16" />
+                <div>
+                    <p class="alert__title">@near.Count @(near.Count == 1 ? "budget is" : "budgets are") near the limit</p>
+                    <p>@string.Join(", ", near.Select(b => $"{b.CategoryName} ({Fmt.Money(b.RemainingAmount)} left)"))</p>
+                </div>
+            </div>
+        }
+
+        <section class="card" aria-labelledby="budget-list-title">
+            <div class="card__head">
+                <h2 class="card__title" id="budget-list-title">@MonthLabel</h2>
+            </div>
+            @foreach (var b in budgets)
+            {
+                <div class="budget-row" @key="b.BudgetId">
+                    <div class="budget-row__top">
+                        <span><span class="budget-row__name">@b.CategoryName</span> <StatusBadge Value="@b.BudgetStatus" /></span>
+                        <span class="small strong tnum">@Fmt.Percent(b.PercentUsed) used</span>
+                    </div>
+                    <div class="progress @StatusBadge.ProgressClass(b.BudgetStatus)" style="--pct: @PctCss(b.PercentUsed)%"
+                         role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                         aria-valuenow="@PctCss(Math.Min(b.PercentUsed, 100))"
+                         aria-valuetext="@($"{Fmt.Percent(b.PercentUsed)} used")"
+                         aria-label="@($"{b.CategoryName} budget used")">
+                        <span></span>
+                    </div>
+                    <div class="budget-row__top">
+                        <span class="budget-row__nums">
+                            @Fmt.Money(b.SpentAmount) of @Fmt.Money(b.LimitAmount) ·
+                            @if (b.RemainingAmount < 0)
+                            {
+                                <span class="text-neg">@Fmt.Money(-b.RemainingAmount) over</span>
+                            }
+                            else
+                            {
+                                <span>@Fmt.Money(b.RemainingAmount) left</span>
+                            }
+                        </span>
+                        <span class="toolbar__end">
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OpenEdit(b)"
+                                    aria-label="@($"Edit {b.CategoryName} budget")">
+                                <Icon Name="edit" Size="16" /> Edit
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => AskRemove(b)"
+                                    aria-label="@($"Remove {b.CategoryName} budget")">
+                                <Icon Name="trash" Size="16" /> Remove
+                            </button>
+                        </span>
+                    </div>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+<Sheet Open="sheetOpen" Title="@(editing is null ? "Set budget" : $"Edit {editing.CategoryName} budget")" OnClose="CloseSheet">
+    <Body>
+        <EditForm id="budget-form" class="form" Model="form" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrEmpty(formError))
+            {
+                <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@formError</span></div>
+            }
+
+            <p class="small muted">For @MonthLabel</p>
+
+            @if (editing is null && availableCategories.Count == 0)
+            {
+                <div class="alert alert--info">
+                    <Icon Name="alert" Size="16" />
+                    <span>
+                        @if (expenseCategories.Count == 0)
+                        {
+                            <text>There are no expense categories yet. <a href="/categories">Add a category</a> first.</text>
+                        }
+                        else
+                        {
+                            <text>Every expense category already has a budget for @MonthLabel. Use Edit on the list to change a limit.</text>
+                        }
+                    </span>
+                </div>
+            }
+            else
+            {
+                <div class="field">
+                    <label class="field__label" for="budget-category">Category</label>
+                    @if (editing is not null)
+                    {
+                        <select id="budget-category" class="select" disabled>
+                            <option selected>@editing.CategoryName</option>
+                        </select>
+                        <span class="field__hint">The category of an existing budget cannot be changed.</span>
+                    }
+                    else
+                    {
+                        <InputSelect id="budget-category" class="select" @bind-Value="form.CategoryId">
+                            <option value="">Choose a category</option>
+                            @foreach (var c in availableCategories)
+                            {
+                                <option value="@c.CategoryId">@c.CategoryName</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => form.CategoryId" />
+                    }
+                </div>
+
+                <div class="field">
+                    <label class="field__label" for="budget-limit">Limit amount</label>
+                    <div class="input-affix">
+                        <span class="input-affix__prefix" aria-hidden="true">@Fmt.CurrencySymbol</span>
+                        <InputNumber id="budget-limit" class="input" @bind-Value="form.LimitAmount"
+                                     min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" />
+                    </div>
+                    <ValidationMessage For="() => form.LimitAmount" />
+                    <span class="field__hint">Near limit starts at 80% of this amount.</span>
+                </div>
+            }
+        </EditForm>
+    </Body>
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="CloseSheet" disabled="@saving">Cancel</button>
+        <button type="submit" form="budget-form" class="btn btn-primary"
+                disabled="@(saving || (editing is null && availableCategories.Count == 0))">
+            @if (saving) { <span class="spinner" aria-hidden="true"></span> }
+            Save budget
+        </button>
+    </Footer>
+</Sheet>
+
+<ConfirmDialog Open="removeTarget is not null"
+               Title="@($"Remove the {removeTarget?.CategoryName} budget?")"
+               Message="@($"The limit for {MonthLabel} is removed. Your transactions are not changed.")"
+               ConfirmText="Remove budget" Danger="true" Busy="removing" Error="@removeError"
+               OnConfirm="RemoveAsync" OnCancel="CancelRemove" />
+
+@code {
+    [SupplyParameterFromQuery] public int? Month { get; set; }
+    [SupplyParameterFromQuery] public int? Year { get; set; }
+
+    private int month = DateTime.Today.Month;
+    private int year = DateTime.Today.Year;
+    private int adminId;
+    private int loadVersion;
+
+    private IReadOnlyList<MonthlyBudget>? budgets;
+    private List<CategoryItem> expenseCategories = [];
+    private List<CategoryItem> availableCategories = [];
+    private string? loadError;
+
+    private bool sheetOpen;
+    private MonthlyBudget? editing;
+    private BudgetForm form = new();
+    private string? formError;
+    private bool saving;
+
+    private MonthlyBudget? removeTarget;
+    private bool removing;
+    private string? removeError;
+
+    private string MonthLabel => Fmt.MonthYear(month, year);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Month is >= 1 and <= 12 && Year is >= 2020 and <= 9999)
+        {
+            month = Month.Value;
+            year = Year.Value;
+        }
+
+        try
+        {
+            adminId = await CurrentAdmin.GetIdAsync();
+            var categories = await CategoryRepo.GetAllAsync();
+            expenseCategories = categories
+                .Where(c => c.CategoryType == EntryTypes.Expense)
+                .OrderBy(c => c.CategoryName, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+        catch (BusinessRuleException ex)
+        {
+            loadError = ex.Message;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var version = ++loadVersion;
+        budgets = null;
+        loadError = null;
+        try
+        {
+            var rows = await BudgetRepo.GetForMonthAsync(adminId, month, year);
+            if (version != loadVersion) return; // a newer month was chosen meanwhile
+            budgets = rows;
+        }
+        catch (BusinessRuleException ex)
+        {
+            if (version != loadVersion) return;
+            loadError = ex.Message;
+        }
+    }
+
+    private async Task SetMonthAsync((int Month, int Year) value)
+    {
+        month = value.Month;
+        year = value.Year;
+        await LoadAsync();
+    }
+
+    private void OpenAdd()
+    {
+        var used = (budgets ?? []).Select(b => b.CategoryId).ToHashSet();
+        availableCategories = expenseCategories.Where(c => !used.Contains(c.CategoryId)).ToList();
+        editing = null;
+        form = new BudgetForm();
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void OpenEdit(MonthlyBudget b)
+    {
+        editing = b;
+        form = new BudgetForm { CategoryId = b.CategoryId, LimitAmount = b.LimitAmount };
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void CloseSheet()
+    {
+        if (saving) return;
+        sheetOpen = false;
+        editing = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving) return;
+        var categoryId = editing?.CategoryId ?? form.CategoryId;
+        if (categoryId is null || form.LimitAmount is null) return;
+
+        saving = true;
+        formError = null;
+        try
+        {
+            await BudgetRepo.SetAsync(adminId, categoryId.Value, month, year, form.LimitAmount.Value);
+            saving = false;
+            sheetOpen = false;
+            editing = null;
+            Toasts.Success("Budget saved");
+            await LoadAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void AskRemove(MonthlyBudget b)
+    {
+        removeTarget = b;
+        removeError = null;
+    }
+
+    private void CancelRemove()
+    {
+        if (removing) return;
+        removeTarget = null;
+        removeError = null;
+    }
+
+    private async Task RemoveAsync()
+    {
+        if (removeTarget is null || removing) return;
+        removing = true;
+        removeError = null;
+        try
+        {
+            await BudgetRepo.DeleteAsync(adminId, removeTarget.BudgetId);
+            removeTarget = null;
+            Toasts.Success("Budget removed");
+            removing = false;
+            await LoadAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            removeError = ex.Message;
+        }
+        finally
+        {
+            removing = false;
+        }
+    }
+
+    private static string StatusMeta(int near, int over)
+    {
+        if (near == 0 && over == 0) return "All budgets on track";
+        var parts = new List<string>();
+        if (near > 0) parts.Add($"{near} near limit");
+        if (over > 0) parts.Add($"{over} over limit");
+        return string.Join(" · ", parts);
+    }
+
+    // CSS and ARIA need a dot decimal separator whatever the server culture is.
+    private static string PctCss(decimal value) =>
+        Math.Max(value, 0).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private sealed class BudgetForm
+    {
+        [Required(ErrorMessage = "Choose a category.")]
+        public int? CategoryId { get; set; }
+
+        [Required(ErrorMessage = "Enter a limit amount.")]
+        [Range(typeof(decimal), "0.01", "9999999999999999.99", ErrorMessage = "Limit must be greater than zero.", ParseLimitsInInvariantCulture = true)]
+        public decimal? LimitAmount { get; set; }
+    }
+}

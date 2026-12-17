@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="880" viewBox="0 0 1320 880" role="img" aria-labelledby="t d">
+  <title id="t">Finance Tracker architecture</title>
+  <desc id="d">The browser talks to the Blazor Web App over HTTP and a SignalR connection. Pages call repositories, which use Dapper and Microsoft.Data.SqlClient to read SQL Server views and execute stored procedures in FinanceTrackerDb on Microsoft SQL Server 2022. Docker Compose runs three services: db, db-init and web, plus volumes for the database files and the data protection keys.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#1A1919"/></marker>
+    <marker id="arrow-rev" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10 0 L0 5 L10 10 Z" fill="#1A1919"/></marker>
+    <marker id="arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#0066FF"/></marker>
+    <marker id="arrow-acc-rev" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10 0 L0 5 L10 10 Z" fill="#0066FF"/></marker>
+  </defs>
+  <style>
+    text { font-family: Inter, "Segoe UI", system-ui, sans-serif; fill: #1A1919; }
+    .title { font-size: 22px; font-weight: 600; }
+    .sub { font-size: 13px; fill: #5F5B57; }
+    .h { font-size: 16px; font-weight: 600; }
+    .h2 { font-size: 14px; font-weight: 600; }
+    .body { font-size: 12.5px; }
+    .small { font-size: 11.5px; fill: #5F5B57; }
+    .acc { font-size: 12px; fill: #0066FF; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  </style>
+  <rect x="0" y="0" width="1320" height="880" fill="#FFFFFF"/>
+  <text class="title" x="40" y="44" text-anchor="start">Finance Tracker: system architecture</text>
+  <text class="sub" x="40" y="66" text-anchor="start">Blazor Web App (.NET 10) with Dapper on Microsoft SQL Server 2022. All rules and balance math run inside SQL Server.</text>
+  <rect x="40" y="150" width="220" height="200" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h" x="56" y="178" text-anchor="start">Browser</text>
+  <text class="body" x="56" y="204" text-anchor="start">Admin signs in and uses</text>
+  <text class="body" x="56" y="222" text-anchor="start">the app pages.</text>
+  <text class="small" x="56" y="250" text-anchor="start">Cookie FinanceTracker.Auth</text>
+  <text class="small" x="56" y="268" text-anchor="start">(HttpOnly, SameSite=Lax,</text>
+  <text class="small" x="56" y="286" text-anchor="start">8 h sliding expiry)</text>
+  <text class="small" x="56" y="318" text-anchor="start">UI updates arrive over the</text>
+  <text class="small" x="56" y="336" text-anchor="start">SignalR connection.</text>
+  <rect x="300" y="96" width="990" height="740" rx="12" fill="#FFFFFF" stroke="#5F5B57" stroke-width="1.25" stroke-dasharray="6 5"/>
+  <text class="h2" x="318" y="120" text-anchor="start">Docker Compose</text>
+  <text class="small" x="440" y="120" text-anchor="start">3 services and 2 volumes</text>
+  <rect x="320" y="140" width="520" height="560" rx="10" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.75"/>
+  <path d="M320 186 V150 Q320 140 330 140 H830 Q840 140 840 150 V186 Z" fill="#1A1919"/>
+  <text class="h" x="336" y="169" style="fill:#FFFFFF">web: Blazor Web App (.NET 10)</text>
+  <text class="body" x="824" y="169" text-anchor="end" style="fill:#FFFFFF">port 8080</text>
+  <text class="small" x="336" y="210" text-anchor="start">Interactive Server render mode. Login and Register render statically.</text>
+  <rect x="340" y="224" width="480" height="118" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="356" y="248" text-anchor="start">Pages and components</text>
+  <text class="body" x="356" y="270" text-anchor="start">Components/Pages: Dashboard, Transactions, Transfers, Accounts,</text>
+  <text class="body" x="356" y="288" text-anchor="start">Budgets, Categories, Login, Register</text>
+  <text class="body" x="356" y="310" text-anchor="start">TransactionSheet and TransferSheet record entries and transfers.</text>
+  <text class="small" x="356" y="330" text-anchor="start">Catch BusinessRuleException and show its message in the form.</text>
+  <path d="M580 342 V372" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)"/>
+  <text class="small" x="590" y="362" text-anchor="start">await repository method</text>
+  <rect x="340" y="374" width="480" height="88" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="356" y="398" text-anchor="start">Services</text>
+  <text class="body" x="356" y="420" text-anchor="start">CurrentAdmin (AdminId from the cookie), ToastService,</text>
+  <text class="body" x="356" y="438" text-anchor="start">PasswordHasher (PBKDF2-SHA256), cookie authentication,</text>
+  <text class="body" x="356" y="456" text-anchor="start">data protection (keys in the volume)</text>
+  <path d="M580 462 V492" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)"/>
+  <rect x="340" y="494" width="480" height="130" rx="8" fill="#F4F2F0" stroke="#0066FF" stroke-width="1.75"/>
+  <text class="h2" x="356" y="518" text-anchor="start">Repositories (Data/Repositories.cs)</text>
+  <text class="body" x="356" y="540" text-anchor="start">Dapper + Microsoft.Data.SqlClient. No SQL in pages.</text>
+  <text class="mono" x="356" y="560" text-anchor="start">Reads: SELECT ... FROM vw_* WHERE AdminId = @AdminId</text>
+  <text class="mono" x="356" y="578" text-anchor="start">Writes: EXEC dbo.sp_* (CommandType.StoredProcedure)</text>
+  <text class="small" x="356" y="600" text-anchor="start">SqlErrors: THROW 50001-50099, 547, 2601, 2627</text>
+  <text class="small" x="356" y="616" text-anchor="start">become BusinessRuleException with a user-safe message.</text>
+  <text class="small" x="336" y="652" text-anchor="start">Endpoints: POST /logout, GET /export/transactions.csv</text>
+  <text class="small" x="336" y="672" text-anchor="start">Connection string name: FinanceTrackerDb</text>
+  <path d="M340 740 V790 A240.0 12 0 0 0 820 790 V740 A240.0 12 0 0 0 340 740 Z" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <ellipse cx="580.0" cy="740" rx="240.0" ry="12" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="body" x="580.0" y="774" text-anchor="middle">Volume dp-keys at /keys: data protection keys</text>
+  <text class="small" x="580.0" y="792" text-anchor="middle">Keeps sign-in cookies valid after the web container restarts</text>
+  <path d="M580 700 V726" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)" marker-start="url(#arrow-rev)"/>
+  <rect x="890" y="140" width="380" height="440" rx="10" fill="#FFFFFF" stroke="#1A1919" stroke-width="1.75"/>
+  <path d="M890 186 V150 Q890 140 900 140 H1260 Q1270 140 1270 150 V186 Z" fill="#1A1919"/>
+  <text class="h" x="906" y="169" style="fill:#FFFFFF">db: Microsoft SQL Server 2022</text>
+  <text class="mono" x="906" y="210" text-anchor="start">mcr.microsoft.com/mssql/server:2022-latest</text>
+  <text class="h2" x="906" y="236" text-anchor="start">Database FinanceTrackerDb, port 1433</text>
+  <rect x="906" y="252" width="348" height="92" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="922" y="274" text-anchor="start">Views (read side), 5</text>
+  <text class="small" x="922" y="294" text-anchor="start">vw_AccountSummary, vw_TransactionDetails,</text>
+  <text class="small" x="922" y="312" text-anchor="start">vw_TransferHistory, vw_MonthlyBudgetStatus,</text>
+  <text class="small" x="922" y="330" text-anchor="start">vw_CategoryList</text>
+  <rect x="906" y="356" width="348" height="92" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="922" y="378" text-anchor="start">Stored procedures (write side), 12</text>
+  <text class="small" x="922" y="398" text-anchor="start">sp_RecordTransaction, sp_TransferFunds, sp_AddAccount,</text>
+  <text class="small" x="922" y="416" text-anchor="start">sp_SetMonthlyBudget, sp_RegisterAdmin and 7 more</text>
+  <text class="small" x="922" y="436" text-anchor="start">BEGIN TRAN, UPDLOCK, THROW 50001-50013</text>
+  <path d="M1080 448 V472" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)"/>
+  <path d="M1254 298 H1262 V518 H1256" fill="none" stroke="#1A1919" stroke-width="1.75" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+  <rect x="906" y="474" width="348" height="92" rx="8" fill="#F4F2F0" stroke="#0066FF" stroke-width="1.5"/>
+  <text class="h2" x="922" y="496" text-anchor="start">6 tables (3NF) with 39 constraints</text>
+  <text class="small" x="922" y="516" text-anchor="start">Admins, Accounts, Categories, Transactions,</text>
+  <text class="small" x="922" y="534" text-anchor="start">Transfers, Budgets. PK, FK, UNIQUE, DEFAULT, CHECK.</text>
+  <text class="small" x="922" y="552" text-anchor="start">CK_Accounts_Balance: Balance &gt;= 0</text>
+  <rect x="890" y="620" width="380" height="100" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="906" y="646" text-anchor="start">db-init: one-time setup job</text>
+  <text class="body" x="906" y="668" text-anchor="start">Runs database/01_create_database.sql to</text>
+  <text class="body" x="906" y="686" text-anchor="start">05_seed.sql with sqlcmd, then exits.</text>
+  <text class="small" x="906" y="708" text-anchor="start">Starts after db is healthy. Scripts are idempotent.</text>
+  <path d="M1080 620 V582" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)"/>
+  <rect x="890" y="744" width="380" height="52" rx="8" fill="#F4F2F0" stroke="#1A1919" stroke-width="1.5"/>
+  <text class="h2" x="906" y="766" text-anchor="start">Volume mssql-data at /var/opt/mssql</text>
+  <text class="small" x="906" y="784" text-anchor="start">Keeps the database files when db restarts</text>
+  <path d="M1270 770 H1281 V540 H1272" fill="none" stroke="#1A1919" stroke-width="1.75" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+  <text class="small" x="1090" y="606" text-anchor="start">sqlcmd</text>
+  <path d="M820 556 H856 V298 H906" fill="none" stroke="#0066FF" stroke-width="1.75" marker-end="url(#arrow-acc)"/>
+  <path d="M820 574 H872 V402 H906" fill="none" stroke="#0066FF" stroke-width="1.75" marker-end="url(#arrow-acc)"/>
+  <path d="M260 250 H320" fill="none" stroke="#1A1919" stroke-width="1.75" marker-end="url(#arrow)" marker-start="url(#arrow-rev)"/>
+  <text class="small" x="40" y="374" text-anchor="start">Browser to web: HTTP and a SignalR</text>
+  <text class="small" x="40" y="392" text-anchor="start">WebSocket on port 8080</text>
+  <text class="small" x="40" y="854" text-anchor="start">Arrows: solid black = in-process call or file access; blue = SQL sent to SQL Server; dashed = a view reads the tables, or a volume stores files for a service. The app never runs INSERT, UPDATE or DELETE on a table.</text>
+</svg>

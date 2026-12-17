@@ -1,0 +1,175 @@
+@using FinanceTracker.Components.Transactions
+@using FinanceTracker.Components.Transfers
+@using FinanceTracker.Components.Dashboard
+@page "/"
+@attribute [Authorize]
+@inject IDashboardRepository DashboardRepo
+@inject IBudgetRepository BudgetRepo
+@inject IAccountRepository AccountRepo
+@inject ITransactionRepository TransactionRepo
+@inject CurrentAdmin CurrentAdmin
+
+<PageTitle>Dashboard · Finance Tracker</PageTitle>
+
+<PageHeader Title="Dashboard" Eyebrow="@greeting">
+    <Actions>
+        <MonthPicker Month="month" Year="year" OnChange="SetMonthAsync" />
+        <button type="button" class="btn btn-secondary" @onclick="() => transferOpen = true" disabled="@(!CanRecord)">
+            <Icon Name="transfer" Size="18" /> New transfer
+        </button>
+        @* Only one lime button per view: when there are no accounts yet, "Add account" below takes that role. *@
+        <button type="button" class="btn @(NoAccounts ? "btn-secondary" : "btn-primary")" @onclick="OpenRecord" disabled="@(!CanRecord)">
+            <Icon Name="plus" Size="18" /> Record entry
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (loadError is not null)
+{
+    <div class="alert alert--error" role="alert">
+        <Icon Name="alert" Size="16" />
+        <span>@loadError</span>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" disabled="@loading">
+            @if (loading) { <span class="spinner" aria-hidden="true"></span> }
+            Try again
+        </button>
+    </div>
+}
+else if (summary is null || budgets is null || accounts is null || entries is null)
+{
+    <DashboardSkeleton />
+}
+else
+{
+    @if (NoAccounts)
+    {
+        <div class="card">
+            <EmptyState Title="Welcome to Finance Tracker" Message="Add your first account, such as cash on hand or a bank account, then record income and expenses against it." IconName="wallet">
+                <a class="btn btn-primary" href="/accounts"><Icon Name="plus" Size="18" /> Add your first account</a>
+            </EmptyState>
+        </div>
+    }
+
+    <div class="@(NoAccounts ? "section" : null)">
+        <StatCards Summary="summary" Month="month" Year="year" />
+    </div>
+
+    <div class="section grid grid-main-side">
+            <div class="grid">
+                <RecentActivity Entries="entries" CanRecord="CanRecord" OnRecord="OpenRecord" />
+                <BudgetAlerts Budgets="budgets" Summary="summary" Month="month" Year="year" />
+            </div>
+            <div class="grid">
+                <SpendingByCategory Entries="entries" />
+                <AccountList Accounts="accounts" />
+            </div>
+        </div>
+}
+
+<TransactionSheet Open="recordOpen" InitialType="@EntryTypes.Expense"
+                  OnClose="() => recordOpen = false" OnSaved="OnRecordSavedAsync" />
+
+<TransferSheet Open="transferOpen"
+               OnClose="() => transferOpen = false" OnSaved="OnTransferSavedAsync" />
+
+@code {
+    private int month = DateTime.Today.Month;
+    private int year = DateTime.Today.Year;
+    private string greeting = "";
+
+    private DashboardSummary? summary;
+    private IReadOnlyList<MonthlyBudget>? budgets;
+    private IReadOnlyList<AccountSummary>? accounts;
+    private IReadOnlyList<TransactionDetail>? entries;
+
+    private string? loadError;
+    private bool loading;
+    private bool recordOpen;
+    private bool transferOpen;
+
+    // Ignores results from an older load when the month changes quickly.
+    private int loadVersion;
+
+    private bool NoAccounts => accounts is { Count: 0 };
+    private bool CanRecord => accounts is { Count: > 0 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        greeting = await BuildGreetingAsync();
+        await LoadAsync();
+    }
+
+    private async Task<string> BuildGreetingAsync()
+    {
+        var name = (await CurrentAdmin.GetNameAsync()).Trim();
+        var first = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Admin";
+        var hour = DateTime.Now.Hour; // server local time
+        var part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+        return $"Good {part}, {first}";
+    }
+
+    private async Task LoadAsync()
+    {
+        var version = ++loadVersion;
+        loading = true;
+        loadError = null;
+        summary = null;
+        budgets = null;
+        entries = null;
+        // accounts stays as-is so the header buttons do not flicker on a month change
+
+        try
+        {
+            var adminId = await CurrentAdmin.GetIdAsync();
+            var from = new DateTime(year, month, 1);
+            var filter = new TransactionFilter { FromDate = from, ToDate = from.AddMonths(1).AddDays(-1) };
+
+            // Each repository call opens its own SqlConnection, so these can run together.
+            var summaryTask = DashboardRepo.GetSummaryAsync(adminId, month, year);
+            var budgetsTask = BudgetRepo.GetForMonthAsync(adminId, month, year);
+            var accountsTask = AccountRepo.GetActiveAsync(adminId);
+            var entriesTask = TransactionRepo.GetAsync(adminId, filter);
+            await Task.WhenAll(summaryTask, budgetsTask, accountsTask, entriesTask);
+
+            if (version != loadVersion) return;
+            summary = summaryTask.Result;
+            budgets = budgetsTask.Result;
+            accounts = accountsTask.Result;
+            entries = entriesTask.Result;
+        }
+        catch (BusinessRuleException ex)
+        {
+            if (version != loadVersion) return;
+            loadError = ex.Message;
+        }
+        finally
+        {
+            if (version == loadVersion) loading = false;
+        }
+    }
+
+    private async Task SetMonthAsync((int Month, int Year) value)
+    {
+        month = value.Month;
+        year = value.Year;
+        await LoadAsync();
+    }
+
+    private void OpenRecord()
+    {
+        transferOpen = false;
+        recordOpen = true;
+    }
+
+    private async Task OnRecordSavedAsync()
+    {
+        recordOpen = false;
+        await LoadAsync();
+    }
+
+    private async Task OnTransferSavedAsync()
+    {
+        transferOpen = false;
+        await LoadAsync();
+    }
+}

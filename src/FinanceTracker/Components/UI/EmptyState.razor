@@ -1,0 +1,17 @@
+@* Shown when a list has no rows. Always tell the user what to do next. *@
+<div class="empty">
+    <span class="empty__icon"><Icon Name="@IconName" /></span>
+    <p class="empty__title">@Title</p>
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <p class="small empty__msg">@Message</p>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string IconName { get; set; } = "list";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

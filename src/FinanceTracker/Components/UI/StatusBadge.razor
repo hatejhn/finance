@@ -1,0 +1,32 @@
+@* Colored pill for entry types and budget statuses.
+   <StatusBadge Value="INCOME" />  <StatusBadge Value="Near Limit" /> *@
+<span class="badge @CssClass">@Label</span>
+
+@code {
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+
+    private string CssClass => Value switch
+    {
+        EntryTypes.Income => "badge--income",
+        EntryTypes.Expense => "badge--expense",
+        BudgetStatuses.OnTrack => "badge--ok",
+        BudgetStatuses.NearLimit => "badge--near",
+        BudgetStatuses.OverLimit => "badge--over",
+        _ => ""
+    };
+
+    private string Label => Value switch
+    {
+        EntryTypes.Income => "Income",
+        EntryTypes.Expense => "Expense",
+        _ => Value
+    };
+
+    /// <summary>progress--ok / --near / --over for a budget status.</summary>
+    public static string ProgressClass(string status) => status switch
+    {
+        BudgetStatuses.OverLimit => "progress--over",
+        BudgetStatuses.NearLimit => "progress--near",
+        _ => "progress--ok"
+    };
+}

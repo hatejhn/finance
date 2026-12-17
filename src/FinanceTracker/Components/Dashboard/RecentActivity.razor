@@ -1,0 +1,45 @@
+@* Latest income and expense entries in the selected month (vw_TransactionDetails, newest first). *@
+<section class="card" aria-labelledby="activity-title">
+    <div class="card__head">
+        <h2 class="card__title" id="activity-title">Recent activity</h2>
+        <a class="small" href="/transactions">View all</a>
+    </div>
+
+    @if (Entries.Count == 0)
+    {
+        <EmptyState Title="No entries this month" Message="Income and expenses you record for this month show up here." IconName="list">
+            @if (CanRecord)
+            {
+                <button type="button" class="btn btn-secondary" @onclick="OnRecord"><Icon Name="plus" Size="18" /> Record entry</button>
+            }
+        </EmptyState>
+    }
+    else
+    {
+        <ul class="activity">
+            @foreach (var t in Entries.Take(Max))
+            {
+                var isIncome = t.TransactionType == EntryTypes.Income;
+                <li @key="t.TransactionId">
+                    <span class="activity__icon @(isIncome ? "activity__icon--in" : "activity__icon--out")">
+                        <Icon Name="@(isIncome ? "arrow-down" : "arrow-up")" Size="16" />
+                    </span>
+                    <div class="activity__body">
+                        <p class="activity__title">@t.CategoryName</p>
+                        <p class="small muted">
+                            <span class="sr-only">@(isIncome ? "Income" : "Expense"), </span>@t.AccountName · @Fmt.Date(t.TransactionDate)
+                        </p>
+                    </div>
+                    <span class="activity__amount @(isIncome ? "text-pos" : "text-neg")">@Fmt.SignedMoney(t.SignedAmount)</span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TransactionDetail> Entries { get; set; } = [];
+    [Parameter] public int Max { get; set; } = 8;
+    [Parameter] public bool CanRecord { get; set; } = true;
+    [Parameter] public EventCallback OnRecord { get; set; }
+}

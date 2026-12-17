@@ -1,0 +1,35 @@
+@* Confirmation for actions that cannot be undone easily (archive, delete). Usage:
+   <ConfirmDialog Open="confirmOpen" Title="Archive GCash?" Message="..." ConfirmText="Archive"
+                  Danger="true" Busy="busy" OnConfirm="ArchiveAsync" OnCancel="() => confirmOpen = false" /> *@
+@if (Open)
+{
+    <div class="overlay" @onclick="OnCancel"></div>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
+         @onkeydown="@(e => e.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask)">
+        <h2 class="dialog__title" id="confirm-title">@Title</h2>
+        <p class="muted" id="confirm-msg">@Message</p>
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@Error</span></div>
+        }
+        <div class="dialog__actions">
+            <button type="button" class="btn btn-secondary" @onclick="OnCancel" disabled="@Busy">Cancel</button>
+            <button type="button" class="btn @(Danger ? "btn-danger-solid" : "btn-dark")" @onclick="OnConfirm" disabled="@Busy">
+                @if (Busy) { <span class="spinner" aria-hidden="true"></span> }
+                @ConfirmText
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Title { get; set; } = "Are you sure?";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

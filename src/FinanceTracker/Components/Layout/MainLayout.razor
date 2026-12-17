@@ -1,0 +1,59 @@
+@inherits LayoutComponentBase
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="shell">
+    <aside class="sidebar" aria-label="Main">
+        <div class="sidebar__brand">
+            <span class="brand-mark" aria-hidden="true">₱</span>
+            <span class="brand-name">Finance Tracker</span>
+        </div>
+
+        <nav class="sidebar__nav">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="dashboard" /> <span>Dashboard</span></NavLink>
+            <NavLink class="nav-link" href="transactions"><Icon Name="list" /> <span>Transactions</span></NavLink>
+            <NavLink class="nav-link" href="transfers"><Icon Name="transfer" /> <span>Transfers</span></NavLink>
+            <NavLink class="nav-link" href="accounts"><Icon Name="wallet" /> <span>Accounts</span></NavLink>
+            <NavLink class="nav-link" href="budgets"><Icon Name="target" /> <span>Budgets</span></NavLink>
+            <NavLink class="nav-link" href="categories"><Icon Name="tag" /> <span>Categories</span></NavLink>
+        </nav>
+
+        <div class="sidebar__footer">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="user-chip">
+                        <span class="avatar" aria-hidden="true">@Initials(context.User.Identity?.Name)</span>
+                        <span class="user-chip__text">
+                            <span class="user-chip__name">@context.User.Identity?.Name</span>
+                            <span class="user-chip__role">Admin</span>
+                        </span>
+                    </div>
+                    <form method="post" action="logout" data-enhance="false">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn btn-ghost btn-sm btn-block"><Icon Name="logout" Size="16" /> Sign out</button>
+                    </form>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </aside>
+
+    <main id="main" class="main" tabindex="-1">
+        @Body
+    </main>
+</div>
+
+<ToastHost />
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong. <a href="." class="reload">Reload</a>
+    <span class="dismiss" role="button" aria-label="Dismiss">✕</span>
+</div>
+
+@code {
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "A";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    }
+}

@@ -1,0 +1,496 @@
+@page "/transactions"
+@attribute [Authorize]
+@using System.Globalization
+@using FinanceTracker.Components.Transactions
+@implements IDisposable
+@inject ITransactionRepository TransactionsRepo
+@inject IAccountRepository AccountsRepo
+@inject ICategoryRepository CategoriesRepo
+@inject CurrentAdmin CurrentAdmin
+
+<PageTitle>Transactions · Finance Tracker</PageTitle>
+
+<PageHeader Title="Transactions" Subtitle="Income and expense history. Transfers between your accounts are listed on the Transfers page.">
+    <Actions>
+        <a class="btn btn-secondary" href="@ExportUrl" download><Icon Name="download" Size="18" /> Export CSV</a>
+        <button type="button" class="btn btn-primary" @onclick="() => OpenSheet(EntryTypes.Expense)"><Icon Name="plus" Size="18" /> Record entry</button>
+    </Actions>
+</PageHeader>
+
+<div class="toolbar" role="group" aria-label="Date range">
+    @foreach (var (key, label) in Ranges)
+    {
+        <button type="button" class="chip" aria-pressed="@(ActiveRange == key ? "true" : "false")" @onclick="() => ApplyRange(key)">@label</button>
+    }
+</div>
+
+<div class="toolbar">
+    <div class="field">
+        <label class="field__label" for="f-from">From</label>
+        <input id="f-from" type="date" class="input" max="@IsoDate(DateTime.Today)" @bind="fromDate" @bind:after="ReloadAsync" />
+    </div>
+    <div class="field">
+        <label class="field__label" for="f-to">To</label>
+        <input id="f-to" type="date" class="input" @bind="toDate" @bind:after="ReloadAsync" />
+    </div>
+    <div class="field">
+        <label class="field__label" for="f-type">Type</label>
+        <select id="f-type" class="select" @bind="typeFilter" @bind:after="OnTypeChangedAsync">
+            <option value="">All</option>
+            <option value="@EntryTypes.Income">Income</option>
+            <option value="@EntryTypes.Expense">Expense</option>
+        </select>
+    </div>
+    <div class="field">
+        <label class="field__label" for="f-account">Account</label>
+        <select id="f-account" class="select" @bind="accountFilter" @bind:after="ReloadAsync">
+            <option value="">All accounts</option>
+            @foreach (var a in accounts)
+            {
+                <option value="@a.AccountId">@a.AccountName</option>
+            }
+            @if (accountFilter is { } sel && accounts.All(a => a.AccountId != sel))
+            {
+                <option value="@sel">@(rows?.FirstOrDefault(r => r.AccountId == sel)?.AccountName ?? "Archived account")</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label class="field__label" for="f-category">Category</label>
+        <select id="f-category" class="select" @bind="categoryFilter" @bind:after="ReloadAsync">
+            <option value="">All categories</option>
+            @foreach (var c in CategoryOptions)
+            {
+                <option value="@c.CategoryId">@c.CategoryName</option>
+            }
+        </select>
+    </div>
+    <div class="field toolbar__grow">
+        <label class="field__label" for="f-search">Search</label>
+        <input id="f-search" type="search" class="input" placeholder="Notes, category or account" maxlength="100"
+               @bind="searchText" @bind:event="oninput" @bind:after="OnSearchInput" @onkeydown="OnSearchKeyDown" />
+    </div>
+    <div class="toolbar__end">
+        <button type="button" class="btn btn-ghost" @onclick="ClearFiltersAsync">Clear</button>
+    </div>
+</div>
+
+@if (fromDate is { } f && toDate is { } t && f > t)
+{
+    <div class="alert alert--warn" role="status">
+        <Icon Name="alert" Size="18" />
+        <span>The From date is after the To date. Change one of them to see entries.</span>
+    </div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert--error" role="alert">
+        <Icon Name="alert" Size="18" />
+        <span>@error</span>
+    </div>
+}
+else if (rows is null)
+{
+    <div class="grid grid-3 section" aria-hidden="true">
+        @for (var i = 0; i < 3; i++)
+        {
+            <div class="stat-card"><span class="skeleton"></span><span class="skeleton"></span></div>
+        }
+    </div>
+    <div class="table-wrap" aria-busy="true">
+        <span class="sr-only">Loading entries</span>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < 6; i++)
+                {
+                    <tr>
+                        @for (var c = 0; c < 5; c++)
+                        {
+                            <td><span class="skeleton"></span></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else if (rows.Count == 0)
+{
+    @if (hasAnyEntries)
+    {
+        <EmptyState Title="No matching entries" Message="Nothing matches these filters. Try a wider date range or clear the filters." IconName="search">
+            <button type="button" class="btn btn-secondary" @onclick="ClearFiltersAsync">Clear filters</button>
+        </EmptyState>
+    }
+    else
+    {
+        <EmptyState Title="No entries yet" Message="Record your first income or expense to start your history." IconName="list">
+            <button type="button" class="btn btn-secondary" @onclick="() => OpenSheet(EntryTypes.Expense)">Record entry</button>
+        </EmptyState>
+    }
+}
+else
+{
+    <div class="grid grid-3 section">
+        <div class="stat-card">
+            <span class="stat-card__label"><Icon Name="arrow-down" Size="16" /> Income</span>
+            <span class="stat-card__value text-pos">@Fmt.Money(totalIncome)</span>
+            <span class="stat-card__meta">@incomeCount @(incomeCount == 1 ? "entry" : "entries")</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-card__label"><Icon Name="arrow-up" Size="16" /> Expenses</span>
+            <span class="stat-card__value text-neg">@Fmt.Money(totalExpense)</span>
+            <span class="stat-card__meta">@expenseCount @(expenseCount == 1 ? "entry" : "entries")</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-card__label">Net</span>
+            <span class="stat-card__value @(Net >= 0 ? "text-pos" : "text-neg")">@Fmt.SignedMoney(Net)</span>
+            <span class="stat-card__meta">Income minus expenses</span>
+        </div>
+    </div>
+
+    <div class="section__head">
+        <p class="small muted" aria-live="polite">@rows.Count @(rows.Count == 1 ? "entry" : "entries")</p>
+    </div>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in PageRows)
+                {
+                    <tr>
+                        <td class="nowrap">@Fmt.Date(r.TransactionDate)</td>
+                        <td>
+                            <div class="cell-main">@r.CategoryName</div>
+                            @if (!string.IsNullOrWhiteSpace(r.Notes))
+                            {
+                                <div class="cell-sub">@r.Notes</div>
+                            }
+                        </td>
+                        <td>
+                            @r.AccountName
+                            @if (!r.AccountIsActive)
+                            {
+                                <span class="badge badge--info badge--plain">Archived</span>
+                            }
+                        </td>
+                        <td><StatusBadge Value="@r.TransactionType" /></td>
+                        <td class="num @(r.TransactionType == EntryTypes.Income ? "text-pos" : "text-neg")">@Fmt.SignedMoney(r.SignedAmount)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Paginated)
+    {
+        <nav class="toolbar section" aria-label="Pages">
+            <span class="small muted">Showing @(page * PageSize + 1)–@Math.Min((page + 1) * PageSize, rows.Count) of @rows.Count</span>
+            <div class="toolbar__end">
+                <button type="button" class="btn btn-secondary btn-sm" disabled="@(page == 0)" @onclick="() => page--">
+                    <Icon Name="chevron-left" Size="16" /> Prev
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" disabled="@(page >= PageCount - 1)" @onclick="() => page++">
+                    Next <Icon Name="chevron-right" Size="16" />
+                </button>
+            </div>
+        </nav>
+    }
+}
+
+<TransactionSheet Open="sheetOpen" InitialType="@sheetType" InitialAccountId="accountFilter"
+                  OnClose="() => sheetOpen = false" OnSaved="OnEntrySavedAsync" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "account")] public int? AccountQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] public string? NewQuery { get; set; }
+
+    private const int PageSize = 50;
+    private const int PaginateAbove = 200;
+
+    private static readonly (string Key, string Label)[] Ranges =
+        [("this-month", "This month"), ("last-month", "Last month"), ("90-days", "Last 90 days"), ("all", "All time")];
+
+    private int adminId;
+    private IReadOnlyList<AccountSummary> accounts = [];
+    private IReadOnlyList<CategoryItem> categories = [];
+    private IReadOnlyList<TransactionDetail>? rows;
+    private bool hasAnyEntries = true;
+    private string? error;
+
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private string typeFilter = "";
+    private int? accountFilter;
+    private int? categoryFilter;
+    private string searchText = "";
+    private string appliedSearch = "";
+
+    private decimal totalIncome, totalExpense;
+    private int incomeCount, expenseCount;
+    private decimal Net => totalIncome - totalExpense;
+    private int page;
+
+    private bool sheetOpen;
+    private string sheetType = EntryTypes.Expense;
+
+    private int? lastAccountQuery;
+    private string? lastNewQuery;
+    private bool initialized;
+    private int loadVersion;
+    private CancellationTokenSource? searchDebounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SetThisMonth();
+        try
+        {
+            adminId = await CurrentAdmin.GetIdAsync();
+            accounts = await AccountsRepo.GetActiveAsync(adminId);
+            categories = await CategoriesRepo.GetAllAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Query string can change while the page stays mounted (links from other pages).
+        var changed = !initialized || AccountQuery != lastAccountQuery;
+        if (changed)
+        {
+            accountFilter = AccountQuery;
+            lastAccountQuery = AccountQuery;
+        }
+
+        if (NewQuery != lastNewQuery)
+        {
+            lastNewQuery = NewQuery;
+            var t = NewQuery?.Trim().ToLowerInvariant();
+            if (t is "income" or "expense")
+                OpenSheet(t == "income" ? EntryTypes.Income : EntryTypes.Expense);
+        }
+
+        initialized = true;
+        if (changed && error is null)
+            await ReloadAsync();
+    }
+
+    private IEnumerable<CategoryItem> CategoryOptions =>
+        categories.Where(c => typeFilter == "" || c.CategoryType == typeFilter)
+                  .OrderBy(c => c.CategoryType).ThenBy(c => c.CategoryName);
+
+    private bool Paginated => rows is { Count: > PaginateAbove };
+    private int PageCount => rows is null ? 0 : (rows.Count + PageSize - 1) / PageSize;
+    private IEnumerable<TransactionDetail> PageRows =>
+        rows is null ? [] : Paginated ? rows.Skip(page * PageSize).Take(PageSize) : rows;
+
+    private TransactionFilter CurrentFilter() => new()
+    {
+        FromDate = fromDate,
+        ToDate = toDate,
+        TransactionType = typeFilter == "" ? null : typeFilter,
+        AccountId = accountFilter,
+        CategoryId = categoryFilter,
+        Search = string.IsNullOrWhiteSpace(appliedSearch) ? null : appliedSearch.Trim()
+    };
+
+    private async Task ReloadAsync()
+    {
+        var version = ++loadVersion;
+        error = null;
+        page = 0;
+
+        if (fromDate is { } f && toDate is { } t && f > t)
+        {
+            rows = [];
+            hasAnyEntries = true;
+            ComputeTotals();
+            return;
+        }
+
+        rows = null;
+        try
+        {
+            if (adminId == 0) adminId = await CurrentAdmin.GetIdAsync();
+            var filter = CurrentFilter();
+            var result = await TransactionsRepo.GetAsync(adminId, filter);
+            var any = result.Count > 0 || (await TransactionsRepo.GetAsync(adminId, new TransactionFilter(), top: 1)).Count > 0;
+
+            if (version != loadVersion) return; // a newer filter change won
+            rows = result;
+            hasAnyEntries = any;
+            ComputeTotals();
+        }
+        catch (BusinessRuleException ex)
+        {
+            if (version != loadVersion) return;
+            error = ex.Message;
+            rows = [];
+        }
+    }
+
+    private void ComputeTotals()
+    {
+        var list = rows ?? [];
+        var income = list.Where(r => r.TransactionType == EntryTypes.Income).ToList();
+        var expense = list.Where(r => r.TransactionType == EntryTypes.Expense).ToList();
+        totalIncome = income.Sum(r => r.Amount);
+        totalExpense = expense.Sum(r => r.Amount);
+        incomeCount = income.Count;
+        expenseCount = expense.Count;
+    }
+
+    private async Task OnTypeChangedAsync()
+    {
+        if (categoryFilter is { } id && CategoryOptions.All(c => c.CategoryId != id))
+            categoryFilter = null;
+        await ReloadAsync();
+    }
+
+    private void OnSearchInput()
+    {
+        searchDebounce?.Cancel();
+        searchDebounce?.Dispose();
+        searchDebounce = new CancellationTokenSource();
+        var token = searchDebounce.Token;
+        _ = DebouncedSearchAsync(token);
+    }
+
+    private async Task DebouncedSearchAsync(CancellationToken token)
+    {
+        try { await Task.Delay(400, token); }
+        catch (OperationCanceledException) { return; }
+        await InvokeAsync(async () =>
+        {
+            if (token.IsCancellationRequested || appliedSearch == searchText) return;
+            appliedSearch = searchText;
+            await ReloadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        searchDebounce?.Cancel();
+        if (appliedSearch == searchText) return;
+        appliedSearch = searchText;
+        await ReloadAsync();
+    }
+
+    // ----- Date ranges -----
+
+    private void SetThisMonth()
+    {
+        var today = DateTime.Today;
+        fromDate = new DateTime(today.Year, today.Month, 1);
+        toDate = today;
+    }
+
+    private string? ActiveRange
+    {
+        get
+        {
+            var today = DateTime.Today;
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            if (fromDate is null && toDate is null) return "all";
+            if (fromDate == monthStart && toDate == today) return "this-month";
+            if (fromDate == monthStart.AddMonths(-1) && toDate == monthStart.AddDays(-1)) return "last-month";
+            if (fromDate == today.AddDays(-89) && toDate == today) return "90-days";
+            return null;
+        }
+    }
+
+    private async Task ApplyRange(string key)
+    {
+        var today = DateTime.Today;
+        var monthStart = new DateTime(today.Year, today.Month, 1);
+        switch (key)
+        {
+            case "this-month": fromDate = monthStart; toDate = today; break;
+            case "last-month": fromDate = monthStart.AddMonths(-1); toDate = monthStart.AddDays(-1); break;
+            case "90-days": fromDate = today.AddDays(-89); toDate = today; break;
+            default: fromDate = null; toDate = null; break;
+        }
+        await ReloadAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        searchDebounce?.Cancel();
+        SetThisMonth();
+        typeFilter = "";
+        accountFilter = null;
+        categoryFilter = null;
+        searchText = "";
+        appliedSearch = "";
+        await ReloadAsync();
+    }
+
+    // ----- Export -----
+
+    private static string IsoDate(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private string ExportUrl
+    {
+        get
+        {
+            var f = CurrentFilter();
+            var parts = new List<string>();
+            if (f.FromDate is { } from) parts.Add("from=" + IsoDate(from));
+            if (f.ToDate is { } to) parts.Add("to=" + IsoDate(to));
+            if (f.TransactionType is { } type) parts.Add("type=" + Uri.EscapeDataString(type));
+            if (f.AccountId is { } acc) parts.Add("account=" + acc.ToString(CultureInfo.InvariantCulture));
+            if (f.CategoryId is { } cat) parts.Add("category=" + cat.ToString(CultureInfo.InvariantCulture));
+            if (f.Search is { } q) parts.Add("q=" + Uri.EscapeDataString(q));
+            return "/export/transactions.csv" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+        }
+    }
+
+    // ----- Sheet -----
+
+    private void OpenSheet(string type)
+    {
+        sheetType = type;
+        sheetOpen = true;
+    }
+
+    private async Task OnEntrySavedAsync()
+    {
+        sheetOpen = false;
+        try
+        {
+            accounts = await AccountsRepo.GetActiveAsync(adminId);
+        }
+        catch (BusinessRuleException) { /* the list reload below shows the error */ }
+        await ReloadAsync();
+    }
+
+    public void Dispose()
+    {
+        searchDebounce?.Cancel();
+        searchDebounce?.Dispose();
+    }
+}

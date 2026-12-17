@@ -1,0 +1,42 @@
+@* Four summary numbers from sp_GetDashboardSummary for the selected month.
+   The outer .grid only stacks the cards and the note with the standard gap. *@
+<section class="grid" aria-label="Summary for @Fmt.MonthYear(Month, Year)">
+<div class="grid grid-4">
+    <div class="stat-card stat-card--feature">
+        <span class="stat-card__label"><Icon Name="wallet" Size="16" /> Total balance</span>
+        <span class="stat-card__value">@Fmt.Money(Summary.TotalBalance)</span>
+        <span class="stat-card__meta">Across @Summary.ActiveAccounts @(Summary.ActiveAccounts == 1 ? "account" : "accounts")</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label"><Icon Name="arrow-down" Size="16" Class="text-pos" /> Income this month</span>
+        <span class="stat-card__value">@Fmt.Money(Summary.MonthlyIncome)</span>
+        <span class="stat-card__meta">@Fmt.MonthYear(Month, Year)</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label"><Icon Name="arrow-up" Size="16" Class="text-neg" /> Expenses this month</span>
+        <span class="stat-card__value">@Fmt.Money(Summary.MonthlyExpenses)</span>
+        <span class="stat-card__meta">@Fmt.MonthYear(Month, Year)</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-card__label"><Icon Name="piggy" Size="16" /> Net savings</span>
+        <span class="stat-card__value @(Summary.NetSavings >= 0 ? "text-pos" : "text-neg")">@Fmt.SignedMoney(Summary.NetSavings)</span>
+        <span class="stat-card__meta">
+            @if (Summary.MonthlyIncome > 0)
+            {
+                @($"Savings rate {Fmt.Percent(Math.Round(Summary.NetSavings / Summary.MonthlyIncome * 100m, 1))}")
+            }
+            else
+            {
+                @("No income recorded this month")
+            }
+        </span>
+    </div>
+</div>
+<p class="small muted">Transfers between your accounts are not counted as income or expenses.</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DashboardSummary Summary { get; set; } = default!;
+    [Parameter] public int Month { get; set; }
+    [Parameter] public int Year { get; set; }
+}

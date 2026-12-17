@@ -1,0 +1,32 @@
+@* Active accounts with their current balance (vw_AccountSummary). *@
+<section class="card" aria-labelledby="accounts-title">
+    <div class="card__head">
+        <h2 class="card__title" id="accounts-title">Accounts</h2>
+        <a class="small" href="/accounts">Manage accounts</a>
+    </div>
+
+    @if (Accounts.Count == 0)
+    {
+        <p class="small muted">No active accounts.</p>
+    }
+    else
+    {
+        <ul class="activity">
+            @foreach (var a in Accounts)
+            {
+                <li @key="a.AccountId">
+                    <span class="activity__icon"><Icon Name="@Icon.ForAccountType(a.AccountType)" Size="16" /></span>
+                    <div class="activity__body">
+                        <p class="activity__title">@a.AccountName</p>
+                        <p class="small muted">@a.AccountType</p>
+                    </div>
+                    <span class="activity__amount @(a.Balance < 0 ? "text-neg" : "")">@Fmt.Money(a.Balance)</span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AccountSummary> Accounts { get; set; } = [];
+}

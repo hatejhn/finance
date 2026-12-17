@@ -1,0 +1,292 @@
+@page "/accounts"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject IAccountRepository AccountRepo
+@inject CurrentAdmin CurrentAdmin
+@inject ToastService Toasts
+
+<PageTitle>Accounts · Finance Tracker</PageTitle>
+
+<PageHeader Title="Accounts" Subtitle="Cash, bank, e-wallet and savings accounts. Balances update when you record entries or transfers.">
+    <Actions>
+        <button type="button" class="btn btn-primary" @onclick="OpenAdd"><Icon Name="plus" Size="18" /> Add account</button>
+    </Actions>
+</PageHeader>
+
+@if (loadError is not null)
+{
+    <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@loadError</span></div>
+}
+else if (rows is null)
+{
+    <div class="grid grid-2" aria-busy="true" aria-label="Loading accounts">
+        <div class="stat-card"><span class="skeleton"></span><span class="skeleton"></span></div>
+        <div class="stat-card"><span class="skeleton"></span><span class="skeleton"></span></div>
+    </div>
+    <div class="section grid grid-3" aria-hidden="true">
+        @for (var i = 0; i < 3; i++)
+        {
+            <div class="card card--muted account-tile">
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+            </div>
+        }
+    </div>
+}
+else if (rows.Count == 0)
+{
+    <EmptyState Title="No accounts yet" Message="Add your first account to start tracking where your money is kept." IconName="wallet">
+        <button type="button" class="btn btn-secondary" @onclick="OpenAdd"><Icon Name="plus" Size="18" /> Add account</button>
+    </EmptyState>
+}
+else
+{
+    <div class="grid grid-2">
+        <div class="stat-card">
+            <span class="stat-card__label"><Icon Name="wallet" Size="16" /> Total balance</span>
+            <span class="stat-card__value">@Fmt.Money(rows.Sum(r => r.Balance))</span>
+            <span class="stat-card__meta">Across all active accounts</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-card__label"><Icon Name="list" Size="16" /> Accounts</span>
+            <span class="stat-card__value">@rows.Count</span>
+            <span class="stat-card__meta">Archived accounts are not counted</span>
+        </div>
+    </div>
+
+    <div class="section grid grid-3">
+        @foreach (var a in rows)
+        {
+            <article class="card card--muted account-tile" @key="a.AccountId">
+                <div class="account-tile__top">
+                    <span class="account-tile__icon"><Icon Name="@Icon.ForAccountType(a.AccountType)" /></span>
+                    <div>
+                        <h2 class="card__title">@a.AccountName</h2>
+                        <span class="badge badge--plain">@a.AccountType</span>
+                    </div>
+                </div>
+                <div>
+                    <p class="account-tile__balance @(a.Balance < 0 ? "text-neg" : "")">@Fmt.Money(a.Balance)</p>
+                    <p class="small muted">
+                        @Plural(a.TransactionCount, "entry", "entries") · @Plural(a.TransferCount, "transfer", "transfers") ·
+                        @(a.LastActivityDate is DateTime d ? $"Last activity {Fmt.Date(d)}" : "No activity yet")
+                    </p>
+                </div>
+                <div class="form-actions">
+                    <a class="btn btn-ghost btn-sm" href="@($"/transactions?account={a.AccountId}")">View entries</a>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OpenEdit(a)" aria-label="@($"Edit {a.AccountName}")">
+                        <Icon Name="edit" Size="16" /> Edit
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OpenArchive(a)" aria-label="@($"Archive {a.AccountName}")">
+                        <Icon Name="archive" Size="16" /> Archive
+                    </button>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+<Sheet Open="sheetOpen" Title="@(editingId is null ? "Add account" : "Edit account")" OnClose="CloseSheet">
+    <Body>
+        <EditForm id="account-form" class="form" Model="form" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+            @if (formError is not null)
+            {
+                <div class="alert alert--error" role="alert"><Icon Name="alert" Size="16" /> <span>@formError</span></div>
+            }
+            <div class="field">
+                <label class="field__label" for="acc-name">Name</label>
+                <InputText id="acc-name" class="input" @bind-Value="form.Name" maxlength="100" autocomplete="off" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="field">
+                <label class="field__label" for="acc-type">Type</label>
+                <InputSelect id="acc-type" class="select" @bind-Value="form.AccountType">
+                    @foreach (var t in AccountTypes.All)
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => form.AccountType" />
+            </div>
+            @if (editingId is null)
+            {
+                <div class="field">
+                    <label class="field__label" for="acc-opening">Opening balance</label>
+                    <div class="input-affix">
+                        <span class="input-affix__prefix">@Fmt.CurrencySymbol</span>
+                        <InputNumber id="acc-opening" class="input tnum" @bind-Value="form.OpeningBalance" min="0" step="0.01" inputmode="decimal" />
+                    </div>
+                    <span class="field__hint">Money already in this account today.</span>
+                    <ValidationMessage For="() => form.OpeningBalance" />
+                </div>
+            }
+            else
+            {
+                <p class="field__hint">Balance changes only through entries and transfers.</p>
+            }
+        </EditForm>
+    </Body>
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="CloseSheet" disabled="@saving">Cancel</button>
+        <button type="submit" class="btn btn-primary" form="account-form" disabled="@saving">
+            @if (saving) { <span class="spinner" aria-hidden="true"></span> }
+            Save account
+        </button>
+    </Footer>
+</Sheet>
+
+<ConfirmDialog Open="archiveTarget is not null"
+               Title="@($"Archive {archiveTarget?.AccountName}?")"
+               Message="@ArchiveMessage"
+               ConfirmText="Archive account"
+               Danger="true"
+               Busy="archiving"
+               Error="@archiveError"
+               OnConfirm="ArchiveAsync"
+               OnCancel="CloseArchive" />
+
+@code {
+    private IReadOnlyList<AccountSummary>? rows;
+    private string? loadError;
+    private int adminId;
+
+    private bool sheetOpen;
+    private int? editingId;
+    private AccountForm form = new();
+    private bool saving;
+    private string? formError;
+
+    private AccountSummary? archiveTarget;
+    private bool archiving;
+    private string? archiveError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        adminId = await CurrentAdmin.GetIdAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            loadError = null;
+            rows = await AccountRepo.GetActiveAsync(adminId);
+        }
+        catch (BusinessRuleException ex)
+        {
+            loadError = ex.Message;
+        }
+    }
+
+    private string ArchiveMessage =>
+        "Archived accounts are hidden from lists and forms. Their entries and transfers stay in your history. "
+        + (archiveTarget is { Balance: > 0 } a
+            ? $"This account still holds {Fmt.Money(a.Balance)}. Move it to another account on the Transfers page first."
+            : "An account that still has money must be emptied first.");
+
+    private static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    private void OpenAdd()
+    {
+        editingId = null;
+        form = new AccountForm();
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void OpenEdit(AccountSummary a)
+    {
+        editingId = a.AccountId;
+        form = new AccountForm { Name = a.AccountName, AccountType = a.AccountType };
+        formError = null;
+        sheetOpen = true;
+    }
+
+    private void CloseSheet()
+    {
+        if (saving) return;
+        sheetOpen = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        formError = null;
+        try
+        {
+            var name = form.Name.Trim();
+            if (editingId is int id)
+            {
+                await AccountRepo.UpdateAsync(adminId, id, name, form.AccountType);
+                Toasts.Success("Account updated");
+            }
+            else
+            {
+                await AccountRepo.AddAsync(adminId, name, form.AccountType, form.OpeningBalance ?? 0m);
+                Toasts.Success("Account added");
+            }
+            sheetOpen = false;
+            await LoadAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            formError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenArchive(AccountSummary a)
+    {
+        archiveError = null;
+        archiveTarget = a;
+    }
+
+    private void CloseArchive()
+    {
+        if (archiving) return;
+        archiveTarget = null;
+        archiveError = null;
+    }
+
+    private async Task ArchiveAsync()
+    {
+        if (archiveTarget is null) return;
+        archiving = true;
+        archiveError = null;
+        try
+        {
+            var name = archiveTarget.AccountName;
+            await AccountRepo.ArchiveAsync(adminId, archiveTarget.AccountId);
+            Toasts.Success($"{name} archived");
+            archiveTarget = null;
+            await LoadAsync();
+        }
+        catch (BusinessRuleException ex)
+        {
+            archiveError = ex.Message;
+        }
+        finally
+        {
+            archiving = false;
+        }
+    }
+
+    private sealed class AccountForm
+    {
+        [Required(ErrorMessage = "Enter a name.")]
+        [StringLength(100, ErrorMessage = "Use 100 characters or fewer.")]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Choose a type.")]
+        public string AccountType { get; set; } = AccountTypes.Cash;
+
+        [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Opening balance cannot be negative.")]
+        public decimal? OpeningBalance { get; set; }
+    }
+}

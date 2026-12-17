@@ -1,0 +1,21 @@
+@implements IDisposable
+@inject ToastService Toasts
+
+<div class="toast-host" role="status" aria-live="polite">
+    @foreach (var t in Toasts.Items)
+    {
+        <div class="toast @(t.IsError ? "toast--error" : "")" @key="t.Id">
+            <Icon Name="@(t.IsError ? "alert" : "check")" Size="18" />
+            <span class="toast__msg">@t.Message</span>
+            <button type="button" class="btn btn-ghost btn-icon toast__close" aria-label="Dismiss" @onclick="() => Toasts.Dismiss(t.Id)">
+                <Icon Name="x" Size="16" />
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Toasts.Changed += OnChanged;
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Toasts.Changed -= OnChanged;
+}

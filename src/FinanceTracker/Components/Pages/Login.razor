@@ -1,0 +1,158 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject IAuthRepository Auth
+@inject NavigationManager Nav
+
+@* Static server-rendered page: it writes the auth cookie, so it cannot run over a circuit. *@
+
+<PageTitle>Sign in · Finance Tracker</PageTitle>
+
+<div class="auth-card">
+    <div>
+        <h1>Sign in</h1>
+        <p class="muted">Use your admin email and password.</p>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="alert alert--error" role="alert">
+            <Icon Name="alert" Size="18" />
+            <span>@error</span>
+        </div>
+    }
+
+    <EditForm method="post" FormName="login" Model="Input" OnValidSubmit="SignInAsync" Enhance="false" class="form">
+        <DataAnnotationsValidator />
+
+        <div class="field">
+            <label class="field__label" for="email">Email</label>
+            <InputText id="email" type="email" class="input" autocomplete="email" @bind-Value="Input.Email" />
+            <ValidationMessage For="() => Input.Email" />
+        </div>
+
+        <div class="field">
+            <label class="field__label" for="password">Password</label>
+            <InputText id="password" type="password" class="input" autocomplete="current-password" @bind-Value="Input.Password" />
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+
+        <label class="checkbox" for="remember-me">
+            <InputCheckbox id="remember-me" @bind-Value="Input.RememberMe" />
+            Remember me
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+    </EditForm>
+
+    <div class="demo-hint">
+        Demo login: <code>admin@financetracker.local</code> / <code>Admin@123</code>
+    </div>
+
+    <p class="small muted">No account yet? <a href="/register">Create an account</a></p>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+
+        // Already signed in: nothing to do here.
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+            Nav.NavigateTo("/", forceLoad: true);
+    }
+
+    private async Task SignInAsync()
+    {
+        error = null;
+        try
+        {
+            var admin = await Auth.GetForLoginAsync(Input!.Email.Trim());
+
+            // One generic message for unknown email and wrong password alike.
+            if (admin is null || !PasswordHasher.Verify(Input.Password, admin.PasswordHash))
+            {
+                error = "Email or password is incorrect.";
+                return;
+            }
+
+            await SignInAdminAsync(HttpContext, admin.AdminId, admin.FullName, admin.Email, Input.RememberMe);
+        }
+        catch (BusinessRuleException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+
+        Nav.NavigateTo(SafeReturnUrl(ReturnUrl), forceLoad: true);
+    }
+
+    /// <summary>Writes the auth cookie for an Admin. Shared with the Register page.</summary>
+    internal static Task SignInAdminAsync(HttpContext http, int adminId, string fullName, string email, bool persistent)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, adminId.ToString()),
+            new(ClaimTypes.Name, fullName),
+            new(ClaimTypes.Email, email),
+            new(ClaimTypes.Role, "Admin"),
+        };
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+
+        return http.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties { IsPersistent = persistent });
+    }
+
+    /// <summary>
+    /// Returns a local path to redirect to, or "/" when the value could point off-site
+    /// (absolute URLs, protocol-relative "//host", backslash tricks, control characters).
+    /// </summary>
+    internal static string SafeReturnUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return "/";
+
+        url = url.Trim();
+
+        if (url.StartsWith("//") || url.StartsWith("/\\") || url.StartsWith('\\') || url.Contains("://")
+            || url.Any(char.IsControl)
+            || !Uri.IsWellFormedUriString(url, UriKind.Relative))
+            return "/";
+
+        // A relative path such as "transactions" becomes "/transactions".
+        var path = url.StartsWith('/') ? url : "/" + url;
+
+        // Do not bounce back to the auth pages.
+        return path.StartsWith("/login", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/register", StringComparison.OrdinalIgnoreCase)
+            ? "/"
+            : path;
+    }
+
+    private sealed class LoginModel
+    {
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Enter your password.")]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; }
+    }
+}
